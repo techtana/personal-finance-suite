@@ -245,8 +245,8 @@
     </div>
 
     <!-- ── Check-in ────────────────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="checkin.open" @keydown.escape.window="checkin.open=false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ciTitle">
+    <div class="modal-backdrop" x-show="checkin.open" @keydown.escape="checkin.open=false">
+        <div class="modal" role="dialog" x-modal="checkin.open" aria-modal="true" aria-labelledby="ciTitle">
             <template x-if="checkin.open && checkin.i < checkin.queue.length">
                 <div>
                     <p class="text-xs text-gray-500 mb-1" x-text="'Check-in · ' + (checkin.i + 1) + ' of ' + checkin.queue.length"></p>
@@ -294,8 +294,8 @@
     </div>
 
     <!-- ── Add / edit entity ───────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="form.open" @click.self="form.open=false" @keydown.escape.window="form.open=false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="entTitle">
+    <div class="modal-backdrop" x-show="form.open" @click.self="form.open=false" @keydown.escape="form.open=false">
+        <div class="modal" role="dialog" x-modal="form.open" aria-modal="true" aria-labelledby="entTitle">
             <h3 id="entTitle" x-text="(form.id ? 'Edit ' : 'Add ') + typeLabel(form.type).toLowerCase()"></h3>
             <div class="space-y-3">
                 <div><label class="field-label" for="eName">Name</label><input id="eName" class="field" x-model="form.d.name" :placeholder="{cash:'e.g. Everyday Checking', asset:'e.g. Index Fund', liability:'e.g. Mortgage'}[form.type]"></div>
@@ -303,11 +303,11 @@
                 <template x-if="form.type==='cash'">
                     <div class="space-y-3">
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Type</label>
-                                <select class="field" x-model="form.d.type">
+                            <div><label class="field-label" for="b-form-d-type">Type</label>
+                                <select id="b-form-d-type" class="field" x-model="form.d.type">
                                     <template x-for="o in [['checking','Checking'],['savings','Savings'],['brokerage','Brokerage'],['retirement_401k','401(k)'],['retirement_ira','IRA'],['credit_card','Credit card'],['other','Other']]" :key="o[0]"><option :value="o[0]" :selected="o[0]===form.d.type" x-text="o[1]"></option></template>
                                 </select></div>
-                            <div><label class="field-label">Institution</label><input class="field" x-model="form.d.institution" placeholder="e.g. Example Bank"></div>
+                            <div><label class="field-label" for="b-form-d-institution">Institution</label><input id="b-form-d-institution" class="field" x-model="form.d.institution" placeholder="e.g. Example Bank"></div>
                         </div>
                         <p class="field-hint" x-show="form.d.type==='credit_card'">A credit card holds what you owe, entered as a positive amount. It is subtracted from net worth, and spending on it raises it.</p>
                     </div>
@@ -316,27 +316,27 @@
                 <template x-if="form.type==='asset'">
                     <div class="space-y-3">
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Category</label>
-                                <select class="field" x-model="form.d.category">
+                            <div><label class="field-label" for="b-form-d-category">Category</label>
+                                <select id="b-form-d-category" class="field" x-model="form.d.category">
                                     <optgroup label="Investments"><template x-for="o in ['stock','etf','bond','treasury','reit','private_equity']" :key="o"><option :value="o" :selected="o===form.d.category" x-text="titleCase(o)"></option></template></optgroup>
                                     <optgroup label="Real estate"><option value="property" :selected="form.d.category==='property'">Property</option></optgroup>
                                     <optgroup label="Tangible"><template x-for="o in ['vehicle','crypto','collectible','art','jewelry','other']" :key="o"><option :value="o" :selected="o===form.d.category" x-text="titleCase(o)"></option></template></optgroup>
                                 </select></div>
-                            <div><label class="field-label">Ticker (optional)</label><input class="field uppercase" x-model="form.d.ticker" placeholder="AAPL"></div>
+                            <div><label class="field-label" for="b-form-d-ticker">Ticker (optional)</label><input id="b-form-d-ticker" class="field uppercase" x-model="form.d.ticker" placeholder="AAPL"></div>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Quantity / units (optional)</label><input type="number" step="0.0001" class="field" x-model="form.d.quantity"></div>
-                            <div><label class="field-label">Cost basis ($, optional)</label><input type="number" step="0.01" class="field" x-model="form.d.cost_basis_dollars"></div>
+                            <div><label class="field-label" for="b-form-d-quantity">Quantity / units (optional)</label><input id="b-form-d-quantity" type="number" step="0.0001" class="field" x-model="form.d.quantity"></div>
+                            <div><label class="field-label" for="b-form-d-cost-basis-dollars">Cost basis ($, optional)</label><input id="b-form-d-cost-basis-dollars" type="number" step="0.01" class="field" x-model="form.d.cost_basis_dollars"></div>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Acquired date (optional)</label><input type="date" class="field" x-model="form.d.acquired_date"></div>
-                            <div><label class="field-label">Decided date (optional)</label><input type="date" class="field" x-model="form.d.decided_date">
+                            <div><label class="field-label" for="b-form-d-acquired-date">Acquired date (optional)</label><input id="b-form-d-acquired-date" type="date" class="field" x-model="form.d.acquired_date"></div>
+                            <div><label class="field-label" for="b-form-d-decided-date">Decided date (optional)</label><input id="b-form-d-decided-date" type="date" class="field" x-model="form.d.decided_date">
                                 <p class="field-hint">The day you agreed to buy, if earlier. Used by Then vs. Now.</p></div>
                         </div>
                         <div x-show="form.d.category==='property'" class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Address (optional)</label><input class="field" x-model="form.d.address"></div>
-                            <div><label class="field-label">Linked liability (optional)</label>
-                                <select class="field" x-model="form.d.linked_loan_id"><option value="">None</option>
+                            <div><label class="field-label" for="b-form-d-address">Address (optional)</label><input id="b-form-d-address" class="field" x-model="form.d.address"></div>
+                            <div><label class="field-label" for="b-form-d-linked-loan-id">Linked liability (optional)</label>
+                                <select id="b-form-d-linked-loan-id" class="field" x-model="form.d.linked_loan_id"><option value="">None</option>
                                     <template x-for="l in rows.filter(r => r.entity_type==='liability')" :key="l.id"><option :value="l.id" :selected="l.id===form.d.linked_loan_id" x-text="l.name"></option></template>
                                 </select></div>
                         </div>
@@ -346,18 +346,18 @@
                 <template x-if="form.type==='liability'">
                     <div class="space-y-3">
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Type</label>
-                                <select class="field" x-model="form.d.type"><template x-for="o in ['mortgage','auto','student','personal','heloc','other']" :key="o"><option :value="o" :selected="o===form.d.type" x-text="o==='heloc' ? 'HELOC' : titleCase(o)"></option></template></select></div>
-                            <div><label class="field-label">Lender</label><input class="field" x-model="form.d.institution"></div>
+                            <div><label class="field-label" for="b-form-d-type">Type</label>
+                                <select id="b-form-d-type" class="field" x-model="form.d.type"><template x-for="o in ['mortgage','auto','student','personal','heloc','other']" :key="o"><option :value="o" :selected="o===form.d.type" x-text="o==='heloc' ? 'HELOC' : titleCase(o)"></option></template></select></div>
+                            <div><label class="field-label" for="b-form-d-institution">Lender</label><input id="b-form-d-institution" class="field" x-model="form.d.institution"></div>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
-                            <div><label class="field-label">Original balance ($)</label><input type="number" step="0.01" min="0" class="field" x-model="form.d.original_balance_dollars"></div>
-                            <div><label class="field-label">Interest rate (%)</label><input type="number" step="0.001" min="0" class="field" x-model="form.d.rate_pct" placeholder="6.875"></div>
+                            <div><label class="field-label" for="b-form-d-original-balance-dollars">Original balance ($)</label><input id="b-form-d-original-balance-dollars" type="number" step="0.01" min="0" class="field" x-model="form.d.original_balance_dollars"></div>
+                            <div><label class="field-label" for="b-form-d-rate-pct">Interest rate (%)</label><input id="b-form-d-rate-pct" type="number" step="0.001" min="0" class="field" x-model="form.d.rate_pct" placeholder="6.875"></div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div><label class="field-label">Monthly payment ($)</label><input type="number" step="0.01" min="0" class="field" x-model="form.d.monthly_payment_dollars"></div>
-                            <div><label class="field-label">Start date</label><input type="date" class="field" x-model="form.d.start_date"></div>
-                            <div><label class="field-label">Payoff date</label><input type="date" class="field" x-model="form.d.payoff_date"></div>
+                            <div><label class="field-label" for="b-form-d-monthly-payment-dollars">Monthly payment ($)</label><input id="b-form-d-monthly-payment-dollars" type="number" step="0.01" min="0" class="field" x-model="form.d.monthly_payment_dollars"></div>
+                            <div><label class="field-label" for="b-form-d-start-date">Start date</label><input id="b-form-d-start-date" type="date" class="field" x-model="form.d.start_date"></div>
+                            <div><label class="field-label" for="b-form-d-payoff-date">Payoff date</label><input id="b-form-d-payoff-date" type="date" class="field" x-model="form.d.payoff_date"></div>
                         </div>
                         <p class="field-hint">The monthly payment appears in the Forecast as an expense until the payoff date.</p>
                     </div>
@@ -368,7 +368,7 @@
                     <input id="eVal" type="number" step="0.01" min="0" class="field" x-model="form.d.value_dollars" placeholder="0.00">
                 </div>
                 <p class="field-hint" x-show="form.id">To change the current value, close this and use “Update value” so the change is kept in its history.</p>
-                <div><label class="field-label">Note (optional)</label><input class="field" x-model="form.d.note"></div>
+                <div><label class="field-label" for="b-form-d-note">Note (optional)</label><input id="b-form-d-note" class="field" x-model="form.d.note"></div>
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-ghost" @click="form.open=false">Cancel</button>
@@ -378,8 +378,8 @@
     </div>
 
     <!-- ── History ─────────────────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="hist.open" @click.self="closeHistory()" @keydown.escape.window="closeHistory()">
-        <div class="modal" style="max-width:640px" role="dialog" aria-modal="true" aria-labelledby="histTitle">
+    <div class="modal-backdrop" x-show="hist.open" @click.self="closeHistory()" @keydown.escape="closeHistory()">
+        <div class="modal" style="max-width:640px" role="dialog" x-modal="hist.open" aria-modal="true" aria-labelledby="histTitle">
             <h3 id="histTitle" x-text="'Recorded values · ' + (hist.row ? hist.row.name : '')"></h3>
             <div x-show="hist.snaps.length >= 2" class="chart-box short mb-4"><canvas id="histChart" role="img" :aria-label="'Recorded values of ' + (hist.row ? hist.row.name : '')"></canvas></div>
             <div class="card manage p-3 mb-3 flex flex-wrap items-end gap-3">
@@ -417,8 +417,8 @@
     </div>
 
     <!-- ── Account ledger ──────────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="led.open" @click.self="led.open=false" @keydown.escape.window="led.open=false">
-        <div class="modal" style="max-width:820px" role="dialog" aria-modal="true" aria-labelledby="ledTitle">
+    <div class="modal-backdrop" x-show="led.open" @click.self="led.open=false" @keydown.escape="led.open=false">
+        <div class="modal" style="max-width:820px" role="dialog" x-modal="led.open" aria-modal="true" aria-labelledby="ledTitle">
             <h3 id="ledTitle" x-text="'Transactions · ' + (led.row ? led.row.name : '')"></h3>
             <p class="text-sm text-gray-600 -mt-2 mb-3" x-show="led.data">
                 <span x-text="(led.data && led.data.account.owed ? 'Owed now: ' : 'Balance now: ')"></span><strong x-text="led.data ? fmt(led.data.current) : ''"></strong>
@@ -482,8 +482,8 @@
     </div>
 
     <!-- ── A recorded balance vs. the imports ──────────────────────────────── -->
-    <div class="modal-backdrop" x-show="rec.open" @click.self="rec.open=false" @keydown.escape.window="rec.open=false">
-        <div class="modal" style="max-width:560px" role="dialog" aria-modal="true" aria-labelledby="recTitle">
+    <div class="modal-backdrop" x-show="rec.open" @click.self="rec.open=false" @keydown.escape="rec.open=false">
+        <div class="modal" style="max-width:560px" role="dialog" x-modal="rec.open" aria-modal="true" aria-labelledby="recTitle">
             <template x-if="rec.check">
                 <div>
                     <h3 id="recTitle" x-text="rec.check.account + ' on ' + rec.check.date + ': ' + (rec.check.status === 'matches' ? 'matches your imports' : 'differs from your imports')"></h3>
@@ -523,21 +523,21 @@
     </div>
 
     <!-- ── Scheduled asset events ──────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="ev.open" @click.self="ev.open=false" @keydown.escape.window="ev.open=false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="evTitle">
+    <div class="modal-backdrop" x-show="ev.open" @click.self="ev.open=false" @keydown.escape="ev.open=false">
+        <div class="modal" role="dialog" x-modal="ev.open" aria-modal="true" aria-labelledby="evTitle">
             <h3 id="evTitle" x-text="'Planned buys and sells · ' + (ev.asset ? ev.asset.name : '')"></h3>
             <p class="text-xs text-gray-500 -mt-2 mb-3">Future purchases or sales of this asset. Sales feed the Taxes estimate.</p>
             <div class="card manage p-3 mb-3 space-y-3">
                 <div class="grid grid-cols-2 gap-3">
-                    <div><label class="field-label">Date</label><input type="date" class="field" x-model="ev.f.date"></div>
-                    <div><label class="field-label">Event</label><select class="field" x-model="ev.f.type"><option value="acquire">Buy or receive</option><option value="dispose">Sell</option></select></div>
+                    <div><label class="field-label" for="b-ev-f-date">Date</label><input id="b-ev-f-date" type="date" class="field" x-model="ev.f.date"></div>
+                    <div><label class="field-label" for="b-ev-f-type">Event</label><select id="b-ev-f-type" class="field" x-model="ev.f.type"><option value="acquire">Buy or receive</option><option value="dispose">Sell</option></select></div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
-                    <div><label class="field-label">Value ($)</label><input type="number" step="0.01" min="0" class="field" x-model="ev.f.value_dollars"></div>
-                    <div x-show="ev.f.type==='acquire'"><label class="field-label">Paid with</label><select class="field" x-model="ev.f.funding"><option value="cash">Cash</option><option value="liability">New liability</option><option value="free">Received free</option></select></div>
+                    <div><label class="field-label" for="b-ev-f-value-dollars">Value ($)</label><input id="b-ev-f-value-dollars" type="number" step="0.01" min="0" class="field" x-model="ev.f.value_dollars"></div>
+                    <div x-show="ev.f.type==='acquire'"><label class="field-label" for="b-ev-f-funding">Paid with</label><select id="b-ev-f-funding" class="field" x-model="ev.f.funding"><option value="cash">Cash</option><option value="liability">New liability</option><option value="free">Received free</option></select></div>
                 </div>
                 <div class="flex items-end gap-3">
-                    <div style="flex:1"><label class="field-label">Note (optional)</label><input class="field" x-model="ev.f.note"></div>
+                    <div style="flex:1"><label class="field-label" for="b-ev-f-note">Note (optional)</label><input id="b-ev-f-note" class="field" x-model="ev.f.note"></div>
                     <button type="button" class="btn btn-primary" @click="saveEvent()">Add event</button>
                 </div>
             </div>

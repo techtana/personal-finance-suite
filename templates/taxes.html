@@ -49,25 +49,25 @@
         <p class="text-xs text-gray-500 mb-4">Every field is optional. Anything left blank uses the default shown, and the estimate says so.</p>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Filing status</label>
-                <select x-model="profileForm.filing_status" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-filing-status">Filing status</label>
+                <select id="t-profileForm-filing-status" x-model="profileForm.filing_status" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
                     <option value="">Not set (Single)</option>
                     <template x-for="s in filingStatuses" :key="s.key"><option :value="s.key" :selected="s.key===profileForm.filing_status" x-text="s.label"></option></template>
                 </select>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">State income tax rate (%)</label>
-                <input x-model="profileForm.state_rate_pct" type="number" min="0" max="15" step="0.1" placeholder="Not set (0%)" class="w-full px-3 py-2 border rounded-lg text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-state-rate-pct">State income tax rate (%)</label>
+                <input id="t-profileForm-state-rate-pct" x-model="profileForm.state_rate_pct" type="number" min="0" max="15" step="0.1" placeholder="Not set (0%)" class="w-full px-3 py-2 border rounded-lg text-sm">
                 <p class="text-xs text-gray-400 mt-1">Your effective rate; applied flat.</p>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Age at year end</label>
-                <input x-model="profileForm.age" type="number" min="0" max="120" step="1" placeholder="Not set (under 50)" class="w-full px-3 py-2 border rounded-lg text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-age">Age at year end</label>
+                <input id="t-profileForm-age" x-model="profileForm.age" type="number" min="0" max="120" step="1" placeholder="Not set (under 50)" class="w-full px-3 py-2 border rounded-lg text-sm">
                 <p class="text-xs text-gray-400 mt-1">Adds catch-up room at 50+.</p>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">HSA-eligible health plan</label>
-                <select x-model="profileForm.hsa_coverage" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-hsa-coverage">HSA-eligible health plan</label>
+                <select id="t-profileForm-hsa-coverage" x-model="profileForm.hsa_coverage" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
                     <option value="">Not set (self-only)</option>
                     <option value="self">Self-only coverage</option>
                     <option value="family">Family coverage</option>
@@ -75,18 +75,18 @@
                 </select>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Capital loss carried over ($)</label>
-                <input x-model="profileForm.loss_carryover_dollars" type="number" min="0" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-loss-carryover-dollars">Capital loss carried over ($)</label>
+                <input id="t-profileForm-loss-carryover-dollars" x-model="profileForm.loss_carryover_dollars" type="number" min="0" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
                 <p class="text-xs text-gray-400 mt-1">Unused losses from earlier years.</p>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Other short-term gain / loss ($)</label>
-                <input x-model="profileForm.other_gain_short_dollars" type="number" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-other-gain-short-dollars">Other short-term gain / loss ($)</label>
+                <input id="t-profileForm-other-gain-short-dollars" x-model="profileForm.other_gain_short_dollars" type="number" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
                 <p class="text-xs text-gray-400 mt-1">Sales not tracked here. Negative for a loss.</p>
             </div>
             <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Other long-term gain / loss ($)</label>
-                <input x-model="profileForm.other_gain_long_dollars" type="number" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
+                <label class="block text-sm font-medium text-gray-700 mb-1" for="t-profileForm-other-gain-long-dollars">Other long-term gain / loss ($)</label>
+                <input id="t-profileForm-other-gain-long-dollars" x-model="profileForm.other_gain_long_dollars" type="number" step="0.01" placeholder="0" class="w-full px-3 py-2 border rounded-lg text-sm">
                 <p class="text-xs text-gray-400 mt-1">Negative for a loss.</p>
             </div>
             <div class="flex items-end">

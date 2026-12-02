@@ -42,7 +42,7 @@
 </head>
 <body class="app-body">
 <a href="#main" class="skip-link">Skip to content</a>
-<div class="app-shell" x-data x-init="$watch('$store.ui.menu', open => { document.body.classList.toggle('no-scroll', open); if (open) $nextTick(() => $refs.menuClose.focus()); })">
+<div class="app-shell" x-data x-init="$watch('$store.ui.menu', open => document.body.classList.toggle('no-scroll', open))">
 
     <!-- ── Sidebar (wide screens) ──────────────────────────────────────────── -->
     <aside class="sidebar" aria-label="App">
@@ -123,12 +123,12 @@
 
     <!-- ── Menu sheet (phones and tablets) ─────────────────────────────────── -->
     <div class="sheet-backdrop" x-show="$store.ui.menu" x-cloak x-transition.opacity @click="$store.ui.menu = false"></div>
-    <div class="sheet" x-show="$store.ui.menu" x-cloak role="dialog" aria-modal="true" aria-label="Menu"
+    <div class="sheet" x-show="$store.ui.menu" x-cloak role="dialog" aria-modal="true" aria-label="Menu" x-modal="$store.ui.menu"
          x-transition:enter="sheet-enter" x-transition:leave="sheet-leave" @keydown.escape.window="$store.ui.menu = false">
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="flex items-center justify-between mb-1">
             <span class="brand brand-light">{{ ic.logo(28) }} <span class="brand-name">Finance</span></span>
-            <button type="button" class="icon-btn" x-ref="menuClose" @click="$store.ui.menu = false" aria-label="Close menu">{{ ic.icon("close") }}</button>
+            <button type="button" class="icon-btn" @click="$store.ui.menu = false" aria-label="Close menu">{{ ic.icon("close") }}</button>
         </div>
         {% for group, role, links in nav %}
         <div class="sheet-group nav-{{ role }}">{{ group }}</div>

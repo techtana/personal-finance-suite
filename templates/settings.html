@@ -26,8 +26,8 @@
             <div class="space-y-5">
                 <div class="grid grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Currency</label>
-                        <select x-model="settings.currency" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-2" for="s-settings-currency">Currency</label>
+                        <select id="s-settings-currency" x-model="settings.currency" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
                             <option value="USD">USD ($)</option>
                             <option value="EUR">EUR (€)</option>
                             <option value="GBP">GBP (£)</option>
@@ -36,8 +36,8 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Locale</label>
-                        <select x-model="settings.locale" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-2" for="s-settings-locale">Locale</label>
+                        <select id="s-settings-locale" x-model="settings.locale" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
                             <option value="en-US">en-US</option>
                             <option value="en-GB">en-GB</option>
                             <option value="de-DE">de-DE</option>
@@ -48,8 +48,8 @@
                 </div>
                 <div class="grid grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Fiscal Year Start Month</label>
-                        <select x-model.number="settings.fiscal_year_start_month" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-2" for="s-settings-fiscal-year-start-month">Fiscal Year Start Month</label>
+                        <select id="s-settings-fiscal-year-start-month" x-model.number="settings.fiscal_year_start_month" class="w-full px-4 py-2 border rounded-lg bg-white text-sm">
                             <option value="1">January</option>
                             <option value="2">February</option>
                             <option value="3">March</option>
@@ -59,9 +59,9 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Default Withholding Rate (%)</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2" for="s-withholdingPct">Default Withholding Rate (%)</label>
                         <div class="flex items-center">
-                            <input x-model.number="withholdingPct" type="number" min="0" max="100" step="0.1" class="w-full px-4 py-2 border rounded-lg text-sm">
+                            <input id="s-withholdingPct" x-model.number="withholdingPct" type="number" min="0" max="100" step="0.1" class="w-full px-4 py-2 border rounded-lg text-sm">
                             <span class="ml-2 text-gray-500">%</span>
                         </div>
                     </div>
@@ -146,29 +146,29 @@
                 </p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Google Cloud project</label>
-                        <input x-model="backupCfg.project" type="text" placeholder="my-project-id" class="w-full px-3 py-2 border rounded-lg text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="s-backupCfg-project">Google Cloud project</label>
+                        <input id="s-backupCfg-project" x-model="backupCfg.project" type="text" placeholder="my-project-id" class="w-full px-3 py-2 border rounded-lg text-sm">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Bucket</label>
-                        <input x-model="backupCfg.bucket" type="text" placeholder="my-finance-backups" class="w-full px-3 py-2 border rounded-lg text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="s-backupCfg-bucket">Bucket</label>
+                        <input id="s-backupCfg-bucket" x-model="backupCfg.bucket" type="text" placeholder="my-finance-backups" class="w-full px-3 py-2 border rounded-lg text-sm">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Folder in bucket</label>
-                        <input x-model="backupCfg.prefix" type="text" placeholder="finance-backups/" class="w-full px-3 py-2 border rounded-lg text-sm">
+                        <label class="block text-sm font-medium text-gray-700 mb-1" for="s-backupCfg-prefix">Folder in bucket</label>
+                        <input id="s-backupCfg-prefix" x-model="backupCfg.prefix" type="text" placeholder="finance-backups/" class="w-full px-3 py-2 border rounded-lg text-sm">
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Regular backup</label>
-                            <select x-model="backupCfg.frequency" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
+                            <label class="block text-sm font-medium text-gray-700 mb-1" for="s-backupCfg-frequency">Regular backup</label>
+                            <select id="s-backupCfg-frequency" x-model="backupCfg.frequency" class="w-full px-3 py-2 border rounded-lg bg-white text-sm">
                                 <option value="daily">Daily</option>
                                 <option value="weekly">Weekly</option>
                                 <option value="off">Off</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Keep last</label>
-                            <input x-model.number="backupCfg.keep" type="number" min="1" max="365" class="w-full px-3 py-2 border rounded-lg text-sm">
+                            <label class="block text-sm font-medium text-gray-700 mb-1" for="s-backupCfg-keep">Keep last</label>
+                            <input id="s-backupCfg-keep" x-model.number="backupCfg.keep" type="number" min="1" max="365" class="w-full px-3 py-2 border rounded-lg text-sm">
                         </div>
                     </div>
                 </div>
@@ -267,29 +267,29 @@
 {% include "_settings_device.html" %}
 
     <!-- Category Modal -->
-    <div x-show="showCatModal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50" @click.self="showCatModal = false">
-        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 p-6">
-            <h3 class="text-lg font-semibold text-gray-900 mb-4" x-text="editingCatSlug ? 'Edit Category' : 'Add Category'"></h3>
+    <div x-show="showCatModal" class="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50" @click.self="showCatModal = false" @keydown.escape="showCatModal = false">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 p-6" role="dialog" aria-modal="true" aria-labelledby="catTitle" x-modal="showCatModal">
+            <h3 id="catTitle" class="text-lg font-semibold text-gray-900 mb-4" x-text="editingCatSlug ? 'Edit Category' : 'Add Category'"></h3>
             <div class="space-y-3">
                 <div x-show="!editingCatSlug">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Slug (unique ID)</label>
-                    <input x-model="catForm.slug" type="text" placeholder="e.g. groceries" class="w-full px-3 py-2 border rounded-lg text-sm" :disabled="!!editingCatSlug">
+                    <label class="block text-sm font-medium text-gray-700 mb-1" for="s-catForm-slug">Slug (unique ID)</label>
+                    <input id="s-catForm-slug" x-model="catForm.slug" type="text" placeholder="e.g. groceries" class="w-full px-3 py-2 border rounded-lg text-sm" :disabled="!!editingCatSlug">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Label</label>
-                    <input x-model="catForm.label" type="text" placeholder="e.g. Groceries" class="w-full px-3 py-2 border rounded-lg text-sm">
+                    <label class="block text-sm font-medium text-gray-700 mb-1" for="s-catForm-label">Label</label>
+                    <input id="s-catForm-label" x-model="catForm.label" type="text" placeholder="e.g. Groceries" class="w-full px-3 py-2 border rounded-lg text-sm">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Type</label>
-                    <select x-model="catForm.type" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                    <label class="block text-sm font-medium text-gray-700 mb-1" for="s-catForm-type">Type</label>
+                    <select id="s-catForm-type" x-model="catForm.type" class="w-full px-3 py-2 border rounded-lg text-sm bg-white">
                         <option value="income">Income</option>
                         <option value="expense">Expense</option>
                         <option value="both">Both</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Color</label>
-                    <input x-model="catForm.color" type="color" class="w-full h-9 border rounded-lg cursor-pointer">
+                    <label class="block text-sm font-medium text-gray-700 mb-1" for="s-catForm-color">Color</label>
+                    <input id="s-catForm-color" x-model="catForm.color" type="color" class="w-full h-9 border rounded-lg cursor-pointer">
                 </div>
             </div>
             <div class="mt-6 flex space-x-3 justify-end">
