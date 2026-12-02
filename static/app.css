@@ -18,7 +18,7 @@
     --role-view-bg: #eef2f6;
     --role-guidance: #7c3aed;
     --role-guidance-bg: #f5f3ff;
-    --role-ai: #c026d3;
+    --role-ai: #a21caf;      /* 5.9:1 on --role-ai-bg; #c026d3 was 4.4:1 */
     --role-ai-bg: #fdf4ff;
 
     --ink: #0f172a;
@@ -177,7 +177,7 @@ body.no-scroll { overflow: hidden; }
     }
     .sidebar .brand { padding: 0 10px 18px; }
     .sidebar-nav { flex: 1; }
-    .nav-group { display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #64748b; padding: 16px 12px 6px; }
+    .nav-group { display: flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; padding: 16px 12px 6px; }
     .nav-group::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--dot); }
     .nav-link { display: flex; align-items: center; gap: 11px; padding: 8px 12px; margin: 1px 0; border-radius: 10px; font-size: 14px; color: #cbd5e1; transition: background .12s, color .12s; }
     .nav-link .icon { width: 18px; height: 18px; color: #64748b; transition: color .12s; }
