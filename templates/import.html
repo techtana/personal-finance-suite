@@ -24,7 +24,7 @@
         <div class="lg:col-span-2 border-2 border-dashed rounded-xl p-8 text-center transition"
              :class="dragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-white'"
              @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop($event)">
-            <input x-ref="picker" id="import-picker" type="file" multiple class="sr-only" @change="onPick($event)"
+            <input x-ref="picker" id="import-picker" type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true" @change="onPick($event)"
                    accept=".csv,.tsv,.xlsx,.xlsm,.ofx,.qfx,.qbo,.json,.pdf,.txt,.text,.md,.eml,.htm,.html,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.heic">
             <p class="text-3xl mb-2" aria-hidden="true">📥</p>
             <p class="text-base font-medium text-gray-800">Drop files here</p>
