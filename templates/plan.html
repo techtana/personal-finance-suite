@@ -126,8 +126,8 @@
     </p>
 
     <!-- ── Entry modal ─────────────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="showChangeModal" @click.self="showChangeModal=false" @keydown.escape.window="showChangeModal=false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="changeTitle">
+    <div class="modal-backdrop" x-show="showChangeModal" @click.self="showChangeModal=false" @keydown.escape="showChangeModal=false">
+        <div class="modal" role="dialog" x-modal="showChangeModal" aria-modal="true" aria-labelledby="changeTitle">
             <h3 id="changeTitle" x-text="changeEditId ? 'Edit entry' : 'Add one-off entry'"></h3>
             <p class="text-xs mb-3" x-show="fromDraft"><span class="role-chip ai">AI</span> <span class="text-gray-500">Drafted from your words. Check every field before saving.</span></p>
             <div class="space-y-3">
@@ -184,8 +184,8 @@
     </div>
 
     <!-- ── Rule modal ──────────────────────────────────────────────────────── -->
-    <div class="modal-backdrop" x-show="showRuleModal" @click.self="showRuleModal=false" @keydown.escape.window="showRuleModal=false">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ruleTitle">
+    <div class="modal-backdrop" x-show="showRuleModal" @click.self="showRuleModal=false" @keydown.escape="showRuleModal=false">
+        <div class="modal" role="dialog" x-modal="showRuleModal" aria-modal="true" aria-labelledby="ruleTitle">
             <h3 id="ruleTitle" x-text="ruleEditId ? 'Edit rule' : 'Add rule'"></h3>
             <p class="text-xs mb-3" x-show="fromDraft"><span class="role-chip ai">AI</span> <span class="text-gray-500">Drafted from your words. Check every field before saving.</span></p>
 

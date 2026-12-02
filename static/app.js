@@ -147,6 +147,82 @@ function showAlert(message, type = 'info', opts = {}) {
     return dismiss;
 }
 
+// ── Dialogs ──────────────────────────────────────────────────────────────────
+// x-modal="open" on a role="dialog" element. While `open` is true, keyboard focus moves
+// into the dialog (to [data-autofocus], else its first control), Tab and Shift+Tab stay
+// inside it, and on close focus goes back to the control that opened it. If that control
+// has gone (a menu item in a closed menu), focus goes to the first control near it.
+const _FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const _openDialogs = [];
+function _shown(el) { return el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; }
+function _focusables(root) { return [...root.querySelectorAll(_FOCUSABLE)].filter(el => el.tabIndex >= 0 && _shown(el)); }
+function _returnFocus(opener) {
+    if (opener && opener.isConnected && _shown(opener)) { opener.focus(); return; }
+    for (let n = opener && opener.parentElement; n && n !== document.body; n = n.parentElement) {
+        if (!_shown(n)) continue;
+        const near = _focusables(n)[0];
+        if (near) { near.focus(); return; }
+    }
+    const main = document.getElementById('main');
+    if (main) main.focus();
+}
+document.addEventListener('keydown', (e) => {
+    const dlg = _openDialogs[_openDialogs.length - 1];
+    if (!dlg) return;
+    // Each dialog closes on an Escape from inside it. If focus is somewhere else, hand the key to the top dialog.
+    if (e.key === 'Escape' && !e._forDialog && !dlg.contains(document.activeElement)) {
+        e.preventDefault(); e.stopPropagation();
+        const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+        esc._forDialog = true;
+        dlg.dispatchEvent(esc);
+        return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = _focusables(dlg);
+    if (!items.length) { e.preventDefault(); dlg.focus(); return; }
+    const first = items[0], last = items[items.length - 1], at = document.activeElement;
+    if (!dlg.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    else if (e.shiftKey && (at === first || at === dlg)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+}, true);
+document.addEventListener('alpine:init', () => {
+    Alpine.directive('modal', (el, { expression }, { effect, evaluateLater, cleanup }) => {
+        const isOpen = evaluateLater(expression);
+        let wasOpen = false, opener = null;
+        if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+        const close = () => {
+            const i = _openDialogs.indexOf(el);
+            if (i >= 0) _openDialogs.splice(i, 1);
+        };
+        effect(() => isOpen(value => {
+            const open = !!value;
+            if (open === wasOpen) return;
+            wasOpen = open;
+            if (open) {
+                opener = document.activeElement;
+                _openDialogs.push(el);
+                // x-show reveals the dialog a frame later (a timer while the tab is hidden), so wait
+                // the same way until it is on screen, then focus inside it.
+                const later = fn => (document.visibilityState === 'visible' ? requestAnimationFrame : setTimeout)(fn);
+                let tries = 0;
+                const focusIn = () => {
+                    if (!wasOpen || el.contains(document.activeElement)) return;
+                    if (!_shown(el)) { if (++tries < 20) later(focusIn); return; }
+                    const pick = [...el.querySelectorAll('[data-autofocus]')].find(_shown) || _focusables(el)[0] || el;
+                    pick.focus();
+                };
+                Alpine.nextTick(() => later(focusIn));
+            } else {
+                close();
+                const back = opener; opener = null;
+                if (!el.contains(document.activeElement) && document.activeElement !== document.body) return;
+                Alpine.nextTick(() => _returnFocus(back));
+            }
+        }));
+        cleanup(close);
+    });
+});
+
 // Kept for older callers: a simple confirm dialog.
 function showModal(title, content, onConfirm) {
     if (confirm(title + '\n\n' + content)) onConfirm();
