@@ -12,6 +12,7 @@ Shares are counted gross: sell-to-cover and later sales are not tracked.
 
 from datetime import date as _date, timedelta
 
+from engine.holdings import value_on
 from engine.ledger import value_at
 
 STALE_PRICE_DAYS = 7      # a "today" price older than this is reported as missing
@@ -267,6 +268,20 @@ def _asset(asset: dict, snaps: dict, today: str):
 
 def _entity_value(entity: dict, history: list, iso: str):
     """Value of one account, asset or loan on a date. None = not recorded yet.
+
+    A brokerage account (one with `trades`) is its cash plus the market value of the
+    shares it held that day, at the price on file for that day (engine.holdings).
+    """
+    v = _base_value(entity, history, iso)
+    if entity.get("trades"):
+        shares = value_on(entity["trades"], entity.get("price_series") or {}, iso)
+        if shares or v is not None:
+            return (v or 0) + shares
+    return v
+
+
+def _base_value(entity: dict, history: list, iso: str):
+    """Value on a date from recorded values (and, for cash accounts, transactions). None = not recorded yet.
 
     The latest snapshot on or before the date wins. The entity's own recorded
     value counts as a snapshot on its last-updated date. Cash accounts that carry

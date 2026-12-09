@@ -11,7 +11,8 @@ bp = Blueprint("api_lookback", __name__)
 
 
 def _price_json(p: PricePoint) -> dict:
-    return {"id": p.id, "ticker": p.ticker, "date": p.date, "price": p.price}
+    return {"id": p.id, "ticker": p.ticker, "date": p.date, "price": p.price,
+            "source": "fetched" if p.source == "fetched" else "manual"}
 
 
 def _valid_date(value) -> bool:
@@ -95,12 +96,28 @@ def save_prices():
         point = PricePoint.query.filter_by(ticker=ticker, date=day).first()
         if point:
             point.price = price
+            point.source = None  # typed in: a daily fetch leaves it alone from now on
         else:
             point = PricePoint(ticker=ticker, date=day, price=price)
             db.session.add(point)
         saved.append(point)
     db.session.commit()
     return jsonify([_price_json(p) for p in saved]), 201
+
+
+@bp.route("/prices/fetch", methods=["POST"])
+def fetch_prices():
+    """Fetch the daily closes the held symbols are missing, now rather than at the next daily run."""
+    import prices
+    if not prices.enabled():
+        return jsonify({"error": "Price fetching is off on this server (PRICE_SOURCE=off)."}), 409
+    return jsonify(prices.update_prices())
+
+
+@bp.route("/prices/status", methods=["GET"])
+def price_status():
+    import prices
+    return jsonify(prices.status())
 
 
 @bp.route("/prices/<price_id>", methods=["DELETE"])

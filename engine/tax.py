@@ -11,6 +11,7 @@ All money is in cents.
 
 from datetime import date
 
+from engine.holdings import account_trades, realized_in
 from engine.amortization import amortize_loan
 from engine.recurrence import expand_recurring_dates
 from engine.tax_tables import (
@@ -172,6 +173,23 @@ def collect_tax_items(
             if treatment not in EXPENSE_KEYS:
                 treatment = "none"
             items.append(_item(d, label, treatment, -amt, "change", change["id"]))
+
+    # Shares sold in brokerage accounts: the gain on each sale, first in, first out (engine.holdings).
+    unknown = set()
+    for trades in account_trades(changes).values():
+        for sale in realized_in(trades, start, end):
+            if not sale["basis_known"]:
+                unknown.add(sale["symbol"])
+                continue
+            treatment = "capital_gain_long" if sale["term"] == "long" else "capital_gain_short"
+            items.append(_item(sale["date"], f"Sell {sale['quantity']:g} {sale['symbol']}", treatment, sale["gain"],
+                               "trade", sale["id"] or "",
+                               note=f"proceeds {sale['proceeds'] / D:,.2f} − basis {sale['basis'] / D:,.2f}, "
+                                    f"bought {sale['acquired']}"))
+    if unknown:
+        assumptions.append(f"Sales of {', '.join(sorted(unknown))} include shares bought before your imported "
+                           "history starts, so their cost isn't known and their gain is left out. Import the older "
+                           "statements, or enter the gain as an other short- or long-term gain.")
 
     for asset in assets:
         for ev in asset.get("scheduled_events") or []:

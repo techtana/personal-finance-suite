@@ -47,7 +47,13 @@ make (`--db instance/load-demo.db` keeps it, for the `load-demo` preview).
 - `GET /api/plan-vs-actual?months=4` — Planned vs. imported amounts per category and month
 - `GET /api/assets`, `POST /api/assets`, `PATCH /api/assets/<id>` — Assets
 - `GET /api/prices`, `POST /api/prices`, `DELETE /api/prices/<id>` — Share prices (`?ticker=`; `?count=1` answers
-  just `{count}`)
+  just `{count}`). Each has `source` manual|fetched; saving one by hand makes it manual, and fetches never replace it
+- `POST /api/prices/fetch` — Fetch the daily closes the held symbols are missing now (409 when `PRICE_SOURCE=off`);
+  `GET /api/prices/status` — `{source, enabled, last_run, errors}`
+- `GET /api/balances/<account_id>/holdings` — A brokerage account's shares: `positions` [{symbol, shares, price,
+  price_date, price_estimated, value, cost, cost_known, unrealized, realized, income}], `sales` (first in, first out,
+  with `term` short|long), `cash`, `value`, `total` = cash + value. Rows of `GET /api/balances` add `cash`,
+  `holdings_value` and `has_holdings`; `value` there is the total
 
 ## Insights
 

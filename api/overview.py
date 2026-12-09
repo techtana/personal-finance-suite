@@ -51,7 +51,9 @@ def balances():
                         "needs_start": e["txn_count"] > 0 and not e["has_snapshots"],
                         "check": _summary(mine),
                         "gaps_open": sum(1 for c in mine if c["status"] in ledger.NEEDS_LOOK),
-                        "gaps_signed": sum(1 for c in mine if c["status"] == "signed_off")})
+                        "gaps_signed": sum(1 for c in mine if c["status"] == "signed_off"),
+                        "cash": e["cash"], "holdings_value": e["holdings_value"],
+                        "has_holdings": bool(e.get("trades"))})
         rows.append(row)
     every = sorted((c for cs in checks.values() for c in cs), key=lambda c: c["date"], reverse=True)
     return jsonify({"rows": rows, "totals": _data.totals(entities), "stale_days": limits["stale_days"],
@@ -161,7 +163,8 @@ def account_ledger(account_id):
     entries = ledger.build_ledger(snaps, [
         {"id": c.id, "date": c.date, "description": c.description, "amount": c.amount, "category": c.category,
          "change_type": c.change_type, "snapshot_id": c.snapshot_id, "file": files.get(c.id),
-         "transfer": c.category == ledger.TRANSFER_CATEGORY} for c in changes], owed)
+         "transfer": c.category == ledger.TRANSFER_CATEGORY, "symbol": c.symbol, "quantity": c.quantity}
+        for c in changes], owed)
     newest = max(snaps, key=lambda s: s["date"]) if snaps else {"value": 0, "date": None}
     now = ledger.current(newest["value"], newest["date"],
                          [(e["date"], e["amount"]) for e in entries if e["kind"] == "txn"], today, owed)
@@ -175,6 +178,26 @@ def account_ledger(account_id):
                     "current": now["value"], "as_of": now["as_of"], "since_count": now["since_count"],
                     "total": len(entries), "open_gaps": gaps,
                     "entries": entries[offset:offset + limit], "offset": offset, "limit": limit})
+
+
+@bp.route("/balances/<account_id>/holdings", methods=["GET"])
+def account_holdings(account_id):
+    """A brokerage account's shares: what it holds, what they're worth and what they gained.
+
+    value = shares x the latest price on file; cost = what the shares still held cost
+    (first in, first out); unrealized = value - cost; realized = gains on what was sold;
+    income = dividends and other cash the holdings paid.
+    """
+    import prices
+    account = db.session.get(Account, account_id)
+    if not account:
+        return jsonify({"error": "not found"}), 404
+    today = _data.today_iso(request.args.get("today"))
+    h = _data.holdings_of(account.id, today)
+    cash = next((e["cash"] for e in _data.load_entities(today=today) if e["type"] == "cash" and e["id"] == account.id),
+                None)
+    return jsonify({"account": {"id": account.id, "name": account.name}, "today": today, "cash": cash,
+                    "total": (cash or 0) + h["value"], "prices": prices.status(), **h})
 
 
 def _import_files(change_ids):

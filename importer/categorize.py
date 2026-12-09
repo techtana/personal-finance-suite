@@ -1,7 +1,8 @@
 """Give each proposed transaction a category, cheapest and surest source first.
 
 1. learned   the category you picked for this merchant in an earlier import
-2. document  what the AI read off a receipt or pay stub (it saw the items)
+2. document  what the AI read off a receipt or pay stub (it saw the items);
+   broker    a broker export's own action code (Buy, Sell, ACH, dividend)
 3. keyword   built-in merchant and keyword rules
 4. bank      the category column some bank exports include
 5. ai        the local model, once per merchant (not per row), from a fixed list
@@ -30,7 +31,7 @@ def categorize(proposals: list[Proposal], ctx: Ctx, allowed: dict, learned: dict
         if slug and fits_direction(slug, p.amount, allowed):
             p.category, p.category_source = slug, "learned"
             continue
-        if p.category and p.category_source in ("document", "ai") and fits_direction(p.category, p.amount, allowed):
+        if p.category and p.category_source in ("document", "ai", "broker") and                 fits_direction(p.category, p.amount, allowed):
             continue
         slug = keyword_category(p.description, p.amount)
         if slug and slug in allowed and fits_direction(slug, p.amount, allowed):

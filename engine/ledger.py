@@ -135,8 +135,11 @@ def build_ledger(snapshots, changes, owed: bool = False) -> list[dict]:
     s = sign(owed)
     entries = ([{"kind": "txn", **c} for c in changes]
                + [{"kind": "recorded", **snap} for snap in snapshots])
-    # Same day: transactions first, then the record, which already includes them.
-    entries.sort(key=lambda e: (e["date"], 0 if e["kind"] == "txn" else 1))
+    # Same day: transactions first, then the record, which already includes them. Statements
+    # rarely say in what order a day's transactions happened, so money in goes first: a
+    # deposit and the purchase it paid for then don't show a balance below zero in between.
+    entries.sort(key=lambda e: (e["date"], 0 if e["kind"] == "txn" else 1,
+                                0 if e["kind"] != "txn" or (e.get("amount") or 0) > 0 else 1))
     running = None
     for e in entries:
         if e["kind"] == "txn":

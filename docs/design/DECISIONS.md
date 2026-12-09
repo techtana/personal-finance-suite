@@ -4,6 +4,13 @@ A running log, newest first. Each entry gives the date, the decision, why, what 
 
 Plans are in [plans/](plans/), indexed in [README.md](README.md).
 
+## 2026-12-08
+
+- **A brokerage account is its cash plus its shares at market price.** The cash part follows the balance rule unchanged; trades carry a symbol and a signed share count on the imported entry itself (no separate holdings table), so undo, duplicate checks and re-reads work as for any entry. Cost basis is first in, first out; splits keep cost and purchase dates; shares with no known cost leave their gain out rather than guess it. Rejected: a separate trades table, average cost. Why: a Robinhood import showed buys as money lost and the account as $0. Source: `engine/holdings.py`, `importer/brokerage.py`.
+- **Share prices are fetched once a day from Yahoo Finance's free chart endpoint, sending only ticker symbols; typed-in prices always win; `PRICE_SOURCE=off` turns it off.** Supersedes the 2026-11-22 entry "share prices typed in by hand; no price feed". Why: valuing holdings needs current prices; the owner chose fetched over typed. Source: `prices.py`.
+- **A broker's action code decides the category of its rows: ACH and wires are transfers, dividends and stock lending are income with a tax treatment, buys and sells are `investment`.** Why: keyword rules called an ACH deposit income. Earlier imports are re-read once at startup from their stored cells. Source: `importer/brokerage.py`.
+- **Within one day, a ledger lists money in before money out.** Why: statements rarely give the order, and a deposit listed after the purchase it paid for showed a negative balance. Source: `engine/ledger.py`.
+
 ## 2026-11-24
 
 - **A balance is the latest recorded balance plus the account's transactions since.** Only imported transactions and reconcile adjustments move a balance; Plan entries are plan. The forecast, the off-plan insight and Taxes use only the plan, Balances and net worth only the actuals. Why: importing didn't move balances, and imported history was counted on top of the plan. Source: PR #13, [plan](plans/2026-11-24-balances-follow-transactions.md).

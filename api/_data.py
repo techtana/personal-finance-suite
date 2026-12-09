@@ -8,7 +8,7 @@ from datetime import date
 
 from flask import has_request_context, request
 
-from engine import ledger
+from engine import holdings, ledger
 from models import Account, Asset, ChangeEvent, ImportBatch, ImportRow, Loan, PricePoint, Rule, Settings, Snapshot, db
 
 DEFAULT_STALE_DAYS = 35
@@ -68,11 +68,15 @@ def load_entities(snaps=None, txns=None, today: str | None = None) -> list[dict]
 
     For cash accounts `current` is the newest recorded balance (`recorded`, on
     `recorded_date`) plus the transactions since (see engine.ledger), and
-    `current_date` is the newer of that record and the last transaction.
+    `current_date` is the newer of that record and the last transaction. A brokerage
+    account adds the market value of its shares (`holdings_value`, engine.holdings) to
+    that cash (`cash`).
     """
     today = today or date.today().isoformat()
     snaps = snapshot_history() if snaps is None else snaps
     txns = balance_txns(today) if txns is None else txns
+    trades = holdings.account_trades(change_dicts(), today)
+    series = price_history() if trades else {}
     out = []
     for a in Account.query.filter_by(is_active=True).all():
         history = snaps.get(("cash", a.id))
@@ -80,11 +84,17 @@ def load_entities(snaps=None, txns=None, today: str | None = None) -> list[dict]
         owed = ledger.is_owed(a.type)
         t = txns.get(a.id, [])
         now = ledger.current(recorded, rec_date, t, today, owed)
+        held = trades.get(a.id) or []
+        shares_value = holdings.value_on(held, series, today) if held and not owed else 0
+        as_of = max(filter(None, [now["as_of"], held[-1]["date"] if held else None]), default=None)
         out.append({"type": "cash", "id": a.id, "name": a.name, "kind": a.type, "institution": a.institution or "",
-                    "current": now["value"], "current_date": now["as_of"], "first_date": None, "first_value": None,
-                    "recorded": recorded, "recorded_date": rec_date, "txns": t, "owed": owed, "negative": owed,
-                    "since_count": now["since_count"], "since_flow": now["since_flow"], "txn_count": len(t),
-                    "has_snapshots": bool(history), "note": a.note})
+                    "current": now["value"] + shares_value, "current_date": as_of, "first_date": None,
+                    "first_value": None, "recorded": recorded, "recorded_date": rec_date, "txns": t, "owed": owed,
+                    "negative": owed, "since_count": now["since_count"], "since_flow": now["since_flow"],
+                    "txn_count": len(t), "has_snapshots": bool(history), "note": a.note,
+                    # Brokerage accounts: cash plus the market value of the shares (engine.holdings)
+                    "cash": now["value"], "holdings_value": shares_value,
+                    "trades": held if not owed else [], "price_series": series if held else None})
     for a in Asset.query.all():
         value, as_of = current_value(a.current_value, a.last_updated_date, snaps.get(("asset", a.id)))
         out.append({"type": "asset", "id": a.id, "name": a.name, "kind": a.category, "institution": a.ticker or "",
@@ -110,7 +120,9 @@ def signed(entity: dict) -> int:
 def totals(entities: list[dict]) -> dict:
     t = {"cash": 0, "asset": 0, "liability": 0}
     for e in entities:
-        t[bucket(e)] += e["current"]
+        shares = e.get("holdings_value") or 0  # a brokerage account's shares count as assets, its cash as cash
+        t[bucket(e)] += e["current"] - shares
+        t["asset"] += shares
     return {"cash": t["cash"], "assets": t["asset"], "liabilities": t["liability"],
             "net_worth": t["cash"] + t["asset"] - t["liability"]}
 
@@ -126,7 +138,7 @@ def rule_dicts(active_only=True) -> list[dict]:
 
 
 _CHANGE_COLUMNS = ("id", "date", "description", "amount", "category", "account_id", "change_type",
-                   "tax_treatment", "snapshot_id")
+                   "tax_treatment", "snapshot_id", "symbol", "quantity")
 
 
 def change_dicts() -> list[dict]:
@@ -172,6 +184,43 @@ def latest_prices(today: str | None = None) -> dict:
         if p.date <= today:
             out[p.ticker.upper()] = p.price
     return out
+
+
+def price_history() -> dict:
+    """Every price on file as {symbol: ([dates], [cents])} (see engine.holdings.price_series)."""
+    memo = _request_memo()
+    if memo is not None and "price_series" in memo:
+        return memo["price_series"]
+    series = holdings.price_series(db.session.query(PricePoint.ticker, PricePoint.date, PricePoint.price).all())
+    if memo is not None:
+        memo["price_series"] = series
+    return series
+
+
+def holdings_of(account_id: str, today: str | None = None) -> dict:
+    """One account's shares on a date: positions, realized gains and totals (see engine.holdings)."""
+    today = today or date.today().isoformat()
+    changes = [c for c in change_dicts() if c.get("account_id") == account_id]
+    trades = holdings.account_trades(changes, today).get(account_id, [])
+    income = holdings.account_income(changes, today).get(account_id, {})
+    series = price_history() if trades else {}
+    pos = holdings.positions(trades, series, today, income) if trades else []
+    _, sales = holdings.replay(trades, today)
+    held = [p for p in pos if p["shares"] > 0]
+    return {
+        "positions": pos,
+        "sales": sorted(sales, key=lambda s: s["date"], reverse=True),
+        "value": sum(p["value"] or 0 for p in held),
+        "cost": sum(p["cost"] for p in held),
+        "unrealized": sum(p["unrealized"] or 0 for p in held),
+        "realized": sum(s["gain"] or 0 for s in sales),
+        "income": sum(income.values()),
+        "estimated_prices": [p["symbol"] for p in held if p["price_estimated"]],
+        "unknown_basis": [p["symbol"] for p in held if not p["cost_known"]]
+                         + sorted({s["symbol"] for s in sales if not s["basis_known"]}),
+        "stale_prices": [p["symbol"] for p in held if p["price_date"] and not p["price_estimated"]
+                         and (date.fromisoformat(today) - date.fromisoformat(p["price_date"])).days > 5],
+    }
 
 
 def thresholds() -> dict:
