@@ -16,13 +16,13 @@ class ImportFailure(Exception):
 SKIP_FLAGS = {
     "duplicate", "possible_duplicate", "unparsed_date", "unparsed_amount", "missing_date",
     "missing_amount", "zero_amount", "pick_account", "suggestion", "negative_balance",
-    "rule_exists", "card_balance",
+    "rule_exists", "card_balance", "position_known",
 }
 # Flags that put a row in the "Needs review" filter.
 REVIEW_FLAGS = {
     "low_confidence", "uncategorized", "ai_extracted", "doesnt_add_up", "ai_disagrees", "direction_unknown",
     "ambiguous_date", "possible_duplicate", "pick_account", "from_photo", "sign_guessed", "check_vests", "from_ai",
-    "missing_date",
+    "missing_date", "needs_ticker",
 }
 
 

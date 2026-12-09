@@ -17,7 +17,7 @@ from importer.parsing import merchant_similar
 
 # Flags this module owns; they are recomputed on every refresh.
 OWNED = {"duplicate", "possible_duplicate", "transfer", "pick_account", "older_snapshot", "rule_exists",
-         "card_balance"}
+         "card_balance", "position_known"}
 _CARD_ACCOUNT = re.compile(r"(?i)credit|card|visa|mastercard|amex")
 DATE_SLACK = 3  # card transactions post a day or three after the receipt date
 _TRANSFERISH = re.compile(r"(?i)transfer|xfer|payment|pmt|autopay|deposit|withdrawal")
@@ -30,6 +30,20 @@ def fingerprint(account_id, row_date, amount, key, n) -> str:
 
 def default_action(row) -> str:
     return "skip" if set(row.flags or []) & SKIP_FLAGS else "import"
+
+
+def _known_positions(txns, acct, own_created, ChangeEvent) -> None:
+    """A stock-plan statement's starting position is for the first statement imported: once the account
+    has trades in that ticker, the shares are already counted there, so the row is unticked."""
+    for r in txns:
+        trade = (r.raw or {}).get("trade") or {}
+        row_acct = r.account_id or acct
+        if not trade.get("opening") or not trade.get("symbol") or not row_acct:
+            continue
+        held = ChangeEvent.query.filter(ChangeEvent.account_id == row_acct, ChangeEvent.symbol == trade["symbol"],
+                                        ChangeEvent.quantity.isnot(None)).all()
+        if any(c.id not in own_created for c in held):
+            r.flags = r.flags + ["position_known"]
 
 
 def refresh_matches(batch) -> int:
@@ -125,6 +139,8 @@ def refresh_matches(batch) -> int:
                     r.match = {"kind": "transfer", "change_id": c.id, "date": c.date, "description": c.description}
                     r.flags = r.flags + ["transfer"]
                     break
+
+    _known_positions(txns, acct, own_created, ChangeEvent)
 
     for r in txns:
         if r.category == "transfer" and "transfer" not in r.flags:

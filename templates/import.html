@@ -451,7 +451,13 @@
                                                 <input type="text" :value="r.description" :disabled="locked()" @change="patchRow(r, { description: $event.target.value })"
                                                        class="w-full px-1.5 py-1 border border-transparent hover:border-gray-200 rounded text-sm bg-transparent" aria-label="Description">
                                                 <span class="block text-xs text-violet-700 pl-1.5" x-show="r.trade && r.trade.quantity"
-                                                      x-text="r.trade ? (r.trade.quantity > 0 ? 'Shares in: +' : 'Shares out: −') + Math.abs(r.trade.quantity).toLocaleString(undefined, {maximumFractionDigits: 6}) + ' ' + r.trade.symbol + (r.amount ? '' : ' (no cash)') : ''"></span>
+                                                      x-text="r.trade ? (r.trade.quantity > 0 ? 'Shares in: +' : 'Shares out: −') + Math.abs(r.trade.quantity).toLocaleString(undefined, {maximumFractionDigits: 6}) + (r.trade.symbol ? ' ' + r.trade.symbol : ' shares') + (r.amount ? '' : ' (no cash)') : ''"></span>
+                                                <label class="flex items-center gap-1.5 pl-1.5 mt-0.5 text-xs text-gray-600" x-show="r.trade && r.trade.quantity && (!r.trade.symbol || r.trade.issuer)">
+                                                    Ticker
+                                                    <input type="text" :value="(r.trade && r.trade.symbol) || ''" :disabled="locked()" @change="patchSymbol(r, $event.target.value)"
+                                                           class="w-20 px-1.5 py-0.5 border rounded text-xs uppercase bg-white" :class="r.trade && r.trade.symbol ? '' : 'border-amber-400'" placeholder="e.g. MU"
+                                                           :aria-label="'Ticker for ' + r.description">
+                                                </label>
                                                 <span class="block text-[11px] text-gray-400 pl-1.5 truncate" x-show="r.note || r.source" x-text="r.note || (Array.isArray(r.source) ? r.source.filter(Boolean).join(' | ') : r.source)"></span>
                                                 <template x-if="hasExplicitAccount(r)">
                                                     <select :value="r.account_id || ''" :disabled="locked()" @change="patchRow(r, { account_id: $event.target.value || null })"
@@ -547,6 +553,8 @@ const FLAGS = {
     older_snapshot:     { label: 'Earlier balance', cls: 'bg-gray-200 text-gray-700', title: 'You already have a newer balance for this account. This one adds a checkpoint before it, which narrows down where any difference from the transactions is.' },
     negative_balance:   { label: 'Negative', cls: 'bg-gray-200 text-gray-700', title: 'A negative cash balance can\'t be recorded as a snapshot.' },
     card_balance:       { label: 'Card balance', cls: 'bg-gray-200 text-gray-700', title: 'This is an amount owed on a card. Set the account\'s type to Credit card on the Balances page (Edit), then it is recorded as what you owe.' },
+    needs_ticker:       { label: 'Ticker?', cls: 'bg-amber-100 text-amber-800', title: 'The statement doesn't print the ticker. Type it so these shares can be valued; it fills in the other rows for the same company.' },
+    position_known:     { label: 'Already held', cls: 'bg-gray-200 text-gray-700', title: 'This account already has shares of this ticker from an earlier import, so the statement's starting position would count them twice. Tick it only if those earlier rows are gone.' },
     from_photo:         { label: 'From photo', cls: 'bg-purple-100 text-purple-800', title: 'Read from a photo by the local AI. Compare with the picture.' },
 };
 // rsu_grant rows are shown in their own card above the table, not as a section of it
@@ -554,7 +562,7 @@ const TARGETS = ['change_event', 'snapshot', 'rule', 'rsu_grant'];
 const TABLE_TARGETS = ['change_event', 'snapshot', 'rule'];
 const TARGET_TITLES = { change_event: 'Transactions', snapshot: 'Account balance', rule: 'Suggested recurring rules' };
 function emptyView() { const v = {}; for (const t of TARGETS) v[t] = { rows: [], total: 0, offset: 0 }; return v; }
-const SOURCES = { learned: 'your earlier choice', keyword: 'matched a rule', bank: 'bank\'s category', ai: 'AI suggestion ·', document: 'read from the document', broker: 'the broker's action code', user: 'your choice' };
+const SOURCES = { learned: 'your earlier choice', keyword: 'matched a rule', bank: 'bank\'s category', ai: 'AI suggestion ·', document: 'read from the document', broker: 'the broker\'s action code', user: 'your choice' };
 
 function importPage() {
     return {
@@ -682,6 +690,11 @@ function importPage() {
         async patchRow(r, body) {
             try { const res = await this.req('PATCH', `/imports/${this.batch.id}/rows/${r.id}`, body); this.setBatch(res); return res; }
             catch (e) { showAlert(e.message, 'error'); this.open(this.batch.id); }
+        },
+        async patchSymbol(r, text) {
+            const res = await this.patchRow(r, { symbol: text.trim() });
+            if (res) await this.loadRows();
+            if (res && res.also_changed) showAlert('Also applied to ' + res.also_changed + ' other row(s) for the same company', 'info');
         },
         patchAmount(r, text) {
             const v = text.replace(/[$,\s]/g, '').replace('−', '-');
