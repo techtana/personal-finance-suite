@@ -19,6 +19,9 @@ _ADDED_COLUMNS = [
     ("snapshots", "gap_ok", "INTEGER"),
     ("snapshots", "gap_ok_at", "VARCHAR(32)"),
     ("snapshots", "gap_note", "TEXT"),
+    ("change_events", "symbol", "VARCHAR(20)"),
+    ("change_events", "quantity", "FLOAT"),
+    ("price_points", "source", "VARCHAR(10)"),
 ]
 
 
@@ -29,6 +32,7 @@ _INDEXES = [
     ("ix_change_events_account_date", "change_events", "account_id, date"),
     ("ix_change_events_snapshot", "change_events", "snapshot_id"),
     ("ix_snapshots_entity_date", "snapshots", "entity_type, entity_id, date"),
+    ("ix_change_events_symbol", "change_events", "symbol"),
 ]
 
 
@@ -103,6 +107,8 @@ def create_app(config=None):
         _add_missing_columns()
         _add_missing_indexes()
         _convert_reconcile_adjustments()
+        from importer.brokerage import backfill
+        backfill()
 
     # Who is asking, the audit log and the stale-save check
     import audit
@@ -134,6 +140,11 @@ def create_app(config=None):
     # Regular cloud backups (no-op when testing)
     from backup import start_scheduler
     start_scheduler(app)
+
+    # Daily share prices for brokerage holdings (no-op when testing or PRICE_SOURCE=off)
+    import prices
+    app.cli.add_command(prices.prices_cli)
+    prices.start_scheduler(app)
 
     # Shell context for flask shell
     @app.shell_context_processor

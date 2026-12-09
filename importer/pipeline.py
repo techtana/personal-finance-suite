@@ -190,7 +190,7 @@ def _to_row(p: Proposal, i: int):
     m = _models()
     raw = {}
     if isinstance(p.raw, dict):
-        raw = {k: v for k, v in p.raw.items() if k in ("cells", "line", "n", "fitid", "trntype", "card")}
+        raw = {k: v for k, v in p.raw.items() if k in ("cells", "line", "n", "fitid", "trntype", "card", "trade")}
         if p.raw.get("kind") == "rsu_grant":
             raw = dict(p.raw)
     if p.explicit_account:
@@ -476,7 +476,8 @@ def commit_batch(batch, force: bool = False) -> dict:
             continue
         acct = r.account_id or batch.account_id
         if r.target == "change_event":
-            if not r.date or not r.amount:
+            trade = (r.raw or {}).get("trade") or {}
+            if not r.date or r.amount is None or (r.amount == 0 and not trade.get("quantity")):
                 bad.append(r)
                 continue
             category = r.category
@@ -485,7 +486,8 @@ def commit_batch(batch, force: bool = False) -> dict:
                 category = "transfer"
             obj = m.ChangeEvent(date=r.date, description=r.description or "(imported)", amount=r.amount,
                                 account_id=acct, category=category, change_type="imported",
-                                note=_note(r, batch))
+                                note=_note(r, batch), symbol=trade.get("symbol"), quantity=trade.get("quantity"),
+                                tax_treatment=trade.get("tax_treatment") if category != "transfer" else None)
             key = "change_events"
         elif r.target == "snapshot":
             if not acct or not r.date or r.amount is None or r.amount < 0:
@@ -626,6 +628,7 @@ def row_dict(r) -> dict:
         "note": r.note, "source": raw.get("cells") or raw.get("line"), "created_id": r.created_id,
         "needs_review": bool(set(r.flags or []) & REVIEW_FLAGS),
         "grant": raw if r.target == "rsu_grant" else None,
+        "trade": raw.get("trade") if r.target == "change_event" else None,
     }
 
 

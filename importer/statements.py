@@ -14,7 +14,7 @@ from collections import Counter
 from datetime import date, timedelta
 from statistics import median
 
-from importer import ai_tools
+from importer import ai_tools, brokerage
 from importer.core import Ctx, ImportFailure, Proposal
 from importer.parsing import (
     clean_description, detect_date_format, detect_decimal_comma, find_amounts, find_dates, fmt_cents,
@@ -369,13 +369,29 @@ def from_table(rows: list[list[str]], ctx: Ctx) -> list[Proposal]:
     mapping.update({**ctx.mapping, "source": source})
     ctx.mapping = mapping
 
+    used = {mapping[k] for k in ("date_col", "description_col", "amount_col", "debit_col", "credit_col",
+                                 "balance_col") if mapping.get(k) is not None}
+    broker = brokerage.detect(headers, used) if has_header else None
+    if broker:
+        mapping["broker"] = broker
+    trades = options = 0
+
     proposals, ignored = [], 0
     for r, iso, desc, amt, bal in parsed:
         if iso is None and (SUMMARY_WORDS.search(desc) or not desc):
             ignored += 1
             continue
+        trade = brokerage.read_row(r, broker, amt, desc) if broker else None
+        if trade and trade["quantity"] and amt is None:
+            amt = 0  # shares with no cash: a split, or shares moved in from another broker
         p = Proposal(date=iso, description=desc or "(no description)", amount=amt, merchant_key=merchant_key(desc),
                      raw={"cells": r}, confidence=0.95 if source in ("rules", "saved", "user") else 0.85)
+        if trade:
+            p.raw["trade"] = trade
+            if trade["category"]:
+                p.category, p.category_source = trade["category"], "broker"
+            trades += 1 if trade["quantity"] else 0
+            options += 1 if trade["kind"] == "option" else 0
         if mapping.get("category_col") is not None:
             p.hint = r[mapping["category_col"]] or None
         if mapping.get("id_col") is not None:
@@ -384,7 +400,7 @@ def from_table(rows: list[list[str]], ctx: Ctx) -> list[Proposal]:
             p.flag("unparsed_date", 0.2)
         if amt is None:
             p.flag("unparsed_amount", 0.2)
-        elif amt == 0:
+        elif amt == 0 and not (trade and trade["quantity"]):
             p.flag("zero_amount")
         if mapping.get("sign_guessed"):
             p.flag("sign_guessed", 0.7)
@@ -393,6 +409,12 @@ def from_table(rows: list[list[str]], ctx: Ctx) -> list[Proposal]:
         proposals.append(p)
     if ignored:
         ctx.info(f"Left out {ignored} summary or blank line(s) such as totals and balances.")
+    if trades:
+        ctx.info(f"Read {trades} trade(s) with their shares. Each one moves this account's cash, and its shares are "
+                 "added to the account's holdings, which are valued at the latest share price.")
+    if options:
+        ctx.warn(f"{options} option trade(s) are kept as cash only: their value can't be worked out from a share "
+                 "price, so open option positions aren't counted in the account's holdings.")
 
     # Closing balance -> balance snapshot proposal
     with_bal = [(iso, bal, i) for i, (_, iso, _, _, bal) in enumerate(parsed) if iso and bal is not None]

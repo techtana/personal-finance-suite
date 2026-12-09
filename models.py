@@ -377,15 +377,21 @@ class ChangeEvent(db.Model):
     tax_treatment = db.Column(String(30), nullable=True)
     # For adjustments: optional link to the snapshot that revealed the discrepancy
     snapshot_id = db.Column(String(21), ForeignKey("snapshots.id"), nullable=True)
+    # Brokerage trades: the security and the shares this entry moved (+ bought or received,
+    # - sold or sent). `amount` stays the cash side, so a buy is cash out and shares in.
+    # A share-only entry (a split, shares moved in from another broker) has amount 0.
+    symbol = db.Column(String(20), nullable=True)
+    quantity = db.Column(Float, nullable=True)
     note = db.Column(Text, nullable=True)
     created_at = db.Column(String(10), nullable=False, default=get_iso_date)
     updated_at = db.Column(String(10), nullable=False, default=get_iso_date, onupdate=get_iso_date)
 
 
 class PricePoint(db.Model):
-    """Share price for a ticker on one date, entered by hand.
+    """Share price for a ticker on one date: entered by hand, or a daily close fetched by prices.py.
 
-    Feeds the Then vs. Now page: vest-date and purchase-date values, and today's value.
+    Feeds the Then vs. Now page (vest-date and purchase-date values) and values the
+    shares held in brokerage accounts. A price entered by hand is never overwritten by a fetch.
     """
 
     __tablename__ = "price_points"
@@ -395,6 +401,7 @@ class PricePoint(db.Model):
     ticker = db.Column(String(20), nullable=False)
     date = db.Column(String(10), nullable=False)
     price = db.Column(Integer, nullable=False)           # cents per share
+    source = db.Column(String(10), nullable=True)        # None/manual = typed in | fetched
     created_at = db.Column(String(10), nullable=False, default=get_iso_date)
 # ── File import (staging area for dropped statements, receipts, pay stubs) ─────
 #

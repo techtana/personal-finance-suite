@@ -450,6 +450,8 @@
                                             <td class="px-2 py-2 align-top">
                                                 <input type="text" :value="r.description" :disabled="locked()" @change="patchRow(r, { description: $event.target.value })"
                                                        class="w-full px-1.5 py-1 border border-transparent hover:border-gray-200 rounded text-sm bg-transparent" aria-label="Description">
+                                                <span class="block text-xs text-violet-700 pl-1.5" x-show="r.trade && r.trade.quantity"
+                                                      x-text="r.trade ? (r.trade.quantity > 0 ? 'Shares in: +' : 'Shares out: −') + Math.abs(r.trade.quantity).toLocaleString(undefined, {maximumFractionDigits: 6}) + ' ' + r.trade.symbol + (r.amount ? '' : ' (no cash)') : ''"></span>
                                                 <span class="block text-[11px] text-gray-400 pl-1.5 truncate" x-show="r.note || r.source" x-text="r.note || (Array.isArray(r.source) ? r.source.filter(Boolean).join(' | ') : r.source)"></span>
                                                 <template x-if="hasExplicitAccount(r)">
                                                     <select :value="r.account_id || ''" :disabled="locked()" @change="patchRow(r, { account_id: $event.target.value || null })"
@@ -552,7 +554,7 @@ const TARGETS = ['change_event', 'snapshot', 'rule', 'rsu_grant'];
 const TABLE_TARGETS = ['change_event', 'snapshot', 'rule'];
 const TARGET_TITLES = { change_event: 'Transactions', snapshot: 'Account balance', rule: 'Suggested recurring rules' };
 function emptyView() { const v = {}; for (const t of TARGETS) v[t] = { rows: [], total: 0, offset: 0 }; return v; }
-const SOURCES = { learned: 'your earlier choice', keyword: 'matched a rule', bank: 'bank\'s category', ai: 'AI suggestion ·', document: 'read from the document', user: 'your choice' };
+const SOURCES = { learned: 'your earlier choice', keyword: 'matched a rule', bank: 'bank\'s category', ai: 'AI suggestion ·', document: 'read from the document', broker: 'the broker's action code', user: 'your choice' };
 
 function importPage() {
     return {
