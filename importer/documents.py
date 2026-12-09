@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from importer import ai_tools
+from importer import ai_tools, stockplan
 from importer.core import Ctx, ImportFailure, Proposal
 from importer.parsing import (
     find_amounts, find_dates, fmt_cents, merchant_key, pretty_merchant,
@@ -75,6 +75,8 @@ def classify(doc, ctx: Ctx) -> str:
     if doc.kind in ("csv", "xlsx", "ofx", "json") and (doc.tables or doc.ofx):
         return "statement"
     text = doc.text or ""
+    if stockplan.is_plan_statement(text):
+        return "statement"  # a stock-plan account's statement, not a grant notice: importer/stockplan.py
     scores = score_document(text)
     equity = equity_score(text)
     # A pay stub can list RSU income and a brokerage statement can list share sales; those stay what

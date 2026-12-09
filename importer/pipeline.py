@@ -14,7 +14,7 @@ from datetime import datetime
 
 from flask import current_app
 
-from importer import ai_tools, documents, equity, statements
+from importer import ai_tools, documents, equity, statements, stockplan
 from importer.categorize import categorize
 from importer.core import REVIEW_FLAGS, Ctx, ImportFailure, Proposal
 from importer.extract import UnsupportedFile, load_document
@@ -115,6 +115,8 @@ def process_batch(batch_id: str) -> None:
                 proposals = statements.from_ofx(doc.ofx, ctx)
             elif doc.tables:
                 proposals = statements.from_table(doc.tables[0], ctx)
+            elif stockplan.is_plan_statement(doc.text or ""):
+                proposals = stockplan.from_statement(doc.text, ctx, m.Rule.query.filter_by(rule_type="rsu").all())
             else:
                 proposals = statements.from_text(doc.text, ctx)
         elif doc_type == "receipt":
@@ -221,6 +223,31 @@ def _update_grant_row(row, data: dict) -> None:
     row.user_edited = True
 
 
+def _set_symbol(batch, row, value) -> int:
+    """The ticker of a row that moves shares, which a stock-plan statement doesn't print.
+
+    It goes on every row of the same company in the import that has none yet (or had the same one),
+    since one statement is one company's shares. Returns how many other rows took it.
+    """
+    trade = (row.raw or {}).get("trade")
+    if row.target != "change_event" or not trade:
+        raise CommitError("Only rows that move shares or pay a dividend have a ticker.")
+    symbol = re.sub(r"[^A-Z0-9.\-]", "", str(value or "").upper())[:12] or None
+    old, issuer = trade.get("symbol"), trade.get("issuer")
+    also = 0
+    for r in batch.rows:
+        t = (r.raw or {}).get("trade")
+        if not t or r.target != "change_event":
+            continue
+        if r.id != row.id and not (issuer and t.get("issuer") == issuer and t.get("symbol") in (None, old)):
+            continue
+        r.raw = {**r.raw, "trade": {**t, "symbol": symbol}}
+        r.flags = [f for f in (r.flags or []) if f != "needs_ticker"] + ([] if symbol or not t.get("quantity")
+                                                                         else ["needs_ticker"])
+        also += r.id != row.id
+    return also
+
+
 def update_row(batch, row, data: dict) -> int:
     """Edit one row. Returns how many other rows from the same merchant took the new category too."""
     m = _models()
@@ -228,6 +255,11 @@ def update_row(batch, row, data: dict) -> int:
         raise CommitError("Rows can only be changed while the import is in review.", 409)
     allowed = allowed_categories(m.Category.query.all())
     also = 0
+    if "symbol" in data:
+        also = _set_symbol(batch, row, data["symbol"])
+        refresh_matches(batch)
+        m.db.session.commit()
+        return also
     if row.target == "rsu_grant":
         _update_grant_row(row, data)
         refresh_matches(batch)
@@ -471,6 +503,11 @@ def commit_batch(batch, force: bool = False) -> dict:
                           "They've been unticked; check them and import again.", 409)
     created = {"change_events": [], "snapshots": [], "rules": [], "categories": [], "learned": 0}
     bad = []
+    no_ticker = [r for r in batch.rows if r.action == "import" and r.target == "change_event"
+                 and ((r.raw or {}).get("trade") or {}).get("quantity") and not (r.raw or {})["trade"].get("symbol")]
+    if no_ticker:
+        raise CommitError(f"{len(no_ticker)} ticked row(s) move shares but have no ticker. Type the ticker on one "
+                          "of them, or untick them.")
     for r in batch.rows:
         if r.action != "import":
             continue
