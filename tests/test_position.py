@@ -118,3 +118,37 @@ def test_position_api_on_an_empty_database(client):
 
 def test_overview_page_has_the_section(client):
     assert "Where you stand" in client.get("/overview").get_data(as_text=True)
+
+
+# ── Shared price history ─────────────────────────────────────────────────────
+
+def test_shared_price_history_follows_every_kind_of_change(app):
+    """Each check is a new request: within one request the answer is memoized on purpose."""
+    from api import _data
+    from models import PricePoint
+
+    def latest(today):
+        with app.test_request_context("/"):
+            return _data.latest_prices(today)
+
+    db.session.add(PricePoint(ticker="ABC", date="2026-01-02", price=1000))
+    db.session.commit()
+    assert latest("2026-12-15") == {"ABC": 1000}
+    with app.test_request_context("/"):
+        first = _data.price_history()
+    with app.test_request_context("/"):
+        assert _data.price_history() is first  # built once, shared between requests
+
+    p = PricePoint.query.first()
+    p.price = 1250
+    db.session.commit()
+    assert latest("2026-12-15") == {"ABC": 1250}
+
+    db.session.add(PricePoint(ticker="xyz", date="2026-03-01", price=500))
+    db.session.commit()
+    assert latest("2026-12-15") == {"ABC": 1250, "XYZ": 500}
+    assert latest("2026-02-01") == {"ABC": 1250}  # nothing for XYZ yet
+
+    PricePoint.query.filter_by(ticker="xyz").delete()  # bulk: no ORM events
+    db.session.commit()
+    assert latest("2026-12-15") == {"ABC": 1250}
