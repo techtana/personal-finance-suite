@@ -71,6 +71,16 @@
       "port": 5065
     },
     {
+      "name": "position-demo",
+      "runtimeExecutable": ".venv/Scripts/python",
+      "runtimeArgs": ["-m", "flask", "--app", "app:create_app", "run", "--port", "5066"],
+      "env": {
+        "FINANCE_DB_PATH": "C:/Code/personal-finance-suite/instance/position-demo.db",
+        "LLM_PROVIDER": "off"
+      },
+      "port": 5066
+    },
+    {
       "name": "wireframes",
       "runtimeExecutable": "python",
       "runtimeArgs": [
