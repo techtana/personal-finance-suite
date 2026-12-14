@@ -317,7 +317,7 @@ def position():
 
     today = _data.today_iso(request.args.get("today"))
     pva = _plan_vs_actual(today, 13)  # the past 12 months and this one
-    return jsonify({**security.summary(_data.load_entities(today=today), pva["totals"], today[:7]),
+    return jsonify({**security.summary(_data.load_entities(today=today), security.living_totals(pva), today[:7]),
                     "today": today})
 
 

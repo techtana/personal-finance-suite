@@ -89,7 +89,7 @@
                             </p>
                             <div class="chart-box pos-chart"><canvas id="colChart" role="img" :aria-label="'Monthly spending: the past ' + col.months_counted + ' months and the next 12 projected from last year'"></canvas></div>
                             <p class="text-xs text-gray-500 mt-1" x-text="col.basis === 'actual'
-                                ? 'From ' + plural(col.months_counted, 'complete month') + ' of imported spending; transfers between your accounts are left out. Each coming month repeats the same month last year.'
+                                ? 'From ' + plural(col.months_counted, 'complete month') + ' of imported spending. Transfers between your accounts, saving and investing are left out. Each coming month repeats the same month last year.'
                                 : 'From your plan’s expected expenses: import transactions to measure what you really spend.'"></p>
                         </div>
                         </template>
