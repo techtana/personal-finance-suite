@@ -216,34 +216,39 @@
         </section>
 
         <section>
-            {{ ui.section("Stored share prices", "manage", "Entered by hand. The latest price per ticker values future RSU vests in the Forecast.") }}
+            {{ ui.section("Stored share prices", "manage", "Entered by hand or fetched daily. The latest price per ticker values brokerage holdings and future RSU vests.") }}
             <div class="card manage p-4 mb-3 flex flex-wrap items-end gap-3">
                 <div><label class="field-label" for="npT">Ticker</label><input id="npT" class="field uppercase" style="width:110px" x-model="newPrice.ticker" placeholder="AAPL"></div>
                 <div><label class="field-label" for="npD">Date</label><input id="npD" type="date" class="field" x-model="newPrice.date" :max="today"></div>
                 <div><label class="field-label" for="npP">Price ($)</label><input id="npP" type="number" step="0.01" min="0" class="field" style="width:130px" x-model="newPrice.price" @keydown.enter="addPrice()"></div>
                 <button type="button" class="btn btn-primary" @click="addPrice()">Add price</button>
             </div>
-            {{ ui.toolbar("priceList", "prices", "shownPrices", filters=[("ticker", "tickers")], date=true, placeholder="Search ticker", noun="prices") }}
+            {{ ui.toolbar("priceList", "shownPrices", "shownPrices", filters=[("ticker", "tickers"), ("source", "sources")], date=true, placeholder="Search ticker", noun="prices", server=true) }}
             <div class="card manage mt-3 overflow-x-auto">
                 <table class="data stack">
                     <thead><tr>
                         {{ ui.th("priceList", "ticker", "Ticker") }}
                         {{ ui.th("priceList", "date", "Date") }}
                         {{ ui.th("priceList", "price", "Price", num=true) }}
+                        {{ ui.th("priceList", "source", "Source") }}
                         <th><span class="sr-only">Actions</span></th>
                     </tr></thead>
                     <tbody>
-                        <template x-for="p in shownPrices.slice(0, pricePageSize)" :key="p.id">
+                        <template x-for="p in shownPrices" :key="p.id">
                             <tr><td class="font-semibold cell-title" x-text="p.ticker"></td><td data-label="Date" x-text="p.date"></td><td class="num" data-label="Price" x-text="'$' + (p.price/100).toFixed(2)"></td>
-                                <td class="num cell-actions"><button type="button" class="btn btn-danger btn-sm" @click="deletePrice(p)">Delete</button></td></tr>
+                                <td class="cell-meta" data-label="Source" x-text="p.source === 'fetched' ? 'Fetched' : 'Entered'"></td>
+                                <td class="num cell-actions"><button type="button" class="btn btn-danger btn-sm" @click="deletePrice(p)" :aria-label="'Delete the ' + p.ticker + ' price on ' + p.date">Delete</button></td></tr>
                         </template>
-                        <tr x-show="shownPrices.length === 0"><td colspan="4" class="text-center text-gray-500 py-8" x-text="prices.length ? 'No prices match these filters.' : 'No prices stored yet.'"></td></tr>
+                        <tr x-show="priceList && priceList.loaded && shownPrices.length === 0"><td colspan="5" class="text-center text-gray-500 py-8"
+                            x-text="priceList && priceList.error ? 'Could not load prices: ' + priceList.error : (priceList && priceList.total ? 'No prices match these filters.' : 'No prices stored yet.')"></td></tr>
+                        <tr x-show="priceList && !priceList.loaded"><td colspan="5" class="text-center text-gray-500 py-8" aria-busy="true">Loading prices…</td></tr>
                     </tbody>
                 </table>
             </div>
-            <div class="flex items-center justify-between mt-2 text-xs text-gray-500" x-show="shownPrices.length > pricePageSize">
-                <span x-text="'Showing ' + pricePageSize + ' of ' + shownPrices.length"></span>
-                <button type="button" class="btn btn-ghost btn-sm" @click="pricePageSize += 50">Show 50 more</button>
+            <div class="flex items-center justify-between mt-2 text-xs text-gray-500" x-show="priceList && priceList.matched > 0">
+                <span x-text="'Showing ' + shownPrices.length.toLocaleString() + ' of ' + (priceList ? priceList.matched : 0).toLocaleString()"></span>
+                <button type="button" class="btn btn-ghost btn-sm" x-show="priceList && priceList.hasMore()" :disabled="priceList && priceList.loading"
+                        @click="priceList.more()" x-text="priceList && priceList.loading ? 'Loading…' : 'Show 50 more'"></button>
             </div>
         </section>
     </div>
@@ -656,7 +661,7 @@ function balancesPage() {
     const cents = v => Math.round(parseFloat(v || 0) * 100);
     return {
         tab: 'balances', rows: [], totals: { cash: 0, assets: 0, liabilities: 0, net_worth: 0 }, staleDays: 35, loading: true, saving: false,
-        today: todayISO(), list: null, priceList: null, pricePageSize: 50, loadedOnce: false,
+        today: todayISO(), list: null, priceList: null, loadedOnce: false,
         editing: null, editValue: '', editDate: '',
         checkin: { open: false, queue: [], i: 0, value: '', saved: 0, gaps: [] },
         led: { open: false, row: null, data: null, loading: false },
@@ -665,10 +670,10 @@ function balancesPage() {
         form: { open: false, type: 'cash', id: null, d: {} },
         hist: { open: false, row: null, snaps: [], shown: 100, date: '', value: '', note: '', editId: null, chart: null },
         ev: { open: false, asset: null, f: {} },
-        prices: [], missingPrices: [], newPrice: { ticker: '', date: todayISO(), price: '' },
+        missingPrices: [], newPrice: { ticker: '', date: todayISO(), price: '' },
 
         get shown() { return this.list ? this.list.apply(this.rows) : []; },
-        get shownPrices() { return this.priceList ? this.priceList.apply(this.prices) : []; },
+        get shownPrices() { return this.priceList ? this.priceList.items : []; },
         get staleRows() { return this.rows.filter(r => r.stale); },
         get ciRow() { return this.checkin.queue[this.checkin.i] || {}; },
 
@@ -695,8 +700,9 @@ function balancesPage() {
                 sorts: { type: r => ({ cash: 0, asset: 1, liability: 2 })[r.entity_type], name: r => r.name.toLowerCase(), value: r => r.value,
                          updated: r => r.last_updated || '' },
             });
-            this.priceList = makeList({ key: 'p', sort: 'date', dir: 'desc', search: p => p.ticker, filters: { ticker: p => p.ticker }, date: p => p.date,
-                                        sorts: { ticker: p => p.ticker, date: p => p.date, price: p => p.price } });
+            // Fetched daily closes can run to hundreds of thousands: the server filters, sorts and pages them.
+            this.priceList = makeServerList({ url: '/prices', key: 'p', sort: 'date', dir: 'desc', pageSize: 50,
+                                              filters: ['ticker', 'source'], date: true, sorts: ['ticker', 'date', 'price', 'source'] });
             this.list.read(); this.priceList.read();
             const p = new URLSearchParams(location.search);
             if (p.get('stale') === '1') this.list.f.freshness = 'stale';
@@ -965,7 +971,7 @@ function balancesPage() {
 
         // ── Share prices ──────────────────────────────────────────────────
         async loadPrices() {
-            try { this.prices = await API.get('/prices'); } catch (e) { this.prices = []; }
+            await this.priceList.load();
             try { this.missingPrices = ((await API.get('/then-vs-now')).missing_prices || []).map(m => ({ ...m, input: '' })); } catch (e) { this.missingPrices = []; }
         },
         async postPrices(rows) {

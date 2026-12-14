@@ -47,7 +47,7 @@ make (`--db instance/load-demo.db` keeps it, for the `load-demo` preview).
 - `GET /api/position` — Where you stand: `cost_of_living` {basis actual|plan|none, monthly_average, recent, projected (next 12 months, each from the same month last year or the average), projected_year}, `net_worth` {liquid, long_term, net_worth}, `runway` {liquid_years, total_years, level}. See engine/security.py
 - `GET /api/plan-vs-actual?months=4` — Planned vs. imported amounts per category and month
 - `GET /api/assets`, `POST /api/assets`, `PATCH /api/assets/<id>` — Assets
-- `GET /api/prices`, `POST /api/prices`, `DELETE /api/prices/<id>` — Share prices (`?ticker=`; `?count=1` answers
+- `GET /api/prices`, `POST /api/prices`, `DELETE /api/prices/<id>` — Share prices. With `?limit` (at most 500) and `?offset`, one page as `{items, matched, total, offset, limit, options}`, filtered by `?q`, `?ticker`, `?source=manual|fetched`, `?from`, `?to` and sorted by `?sort=ticker|date|price|sourceShare prices (`?ticker=`; `?count=1` answersdir=`; without it, the whole list (`?ticker=`; `?count=1` answers
   just `{count}`). Each has `source` manual|fetched; saving one by hand makes it manual, and fetches never replace it
 - `POST /api/prices/fetch` — Fetch the daily closes the held symbols are missing now (409 when `PRICE_SOURCE=off`);
   `GET /api/prices/status` — `{source, enabled, last_run, errors}`

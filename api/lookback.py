@@ -2,6 +2,7 @@
 
 from datetime import date
 from flask import Blueprint, request, jsonify
+from sqlalchemy import func, or_
 from models import db, Account, Loan, Asset, Rule, Snapshot, PricePoint
 from api import _data
 from engine import ledger
@@ -66,16 +67,72 @@ def then_vs_now():
     return jsonify(payload)
 
 
+MAX_LIMIT = 500
+PRICE_SORTS = {"ticker": PricePoint.ticker, "date": PricePoint.date, "price": PricePoint.price,
+               "source": func.coalesce(PricePoint.source, "manual")}
+_PRICE_COLS = (PricePoint.id, PricePoint.ticker, PricePoint.date, PricePoint.price, PricePoint.source)
+
+
+def _prices_filtered(args, skip=None):
+    """The prices matching the query string. `skip` leaves one filter out (for its own dropdown)."""
+    q = db.session.query(*_PRICE_COLS)
+    if skip != "ticker" and args.get("ticker"):
+        q = q.filter(PricePoint.ticker == args["ticker"].upper())
+    source = args.get("source")
+    if skip != "source" and source == "fetched":
+        q = q.filter(PricePoint.source == "fetched")
+    elif skip != "source" and source == "manual":
+        q = q.filter(or_(PricePoint.source.is_(None), PricePoint.source != "fetched"))
+    text = (args.get("q") or "").strip().upper()
+    if text:
+        q = q.filter(PricePoint.ticker.like(f"%{text}%"))
+    if args.get("from"):
+        q = q.filter(PricePoint.date >= args["from"])
+    if args.get("to"):
+        q = q.filter(PricePoint.date <= args["to"])
+    return q
+
+
+def _row_json(row) -> dict:
+    pid, ticker, day, price, source = row
+    return {"id": pid, "ticker": ticker, "date": day, "price": price,
+            "source": "fetched" if source == "fetched" else "manual"}
+
+
 @bp.route("/prices", methods=["GET"])
 def list_prices():
-    q = PricePoint.query
-    ticker = request.args.get("ticker")
-    if ticker:
-        q = q.filter_by(ticker=ticker.upper())
-    if request.args.get("count") == "1":  # just how many, for pages that only say so
+    """Stored share prices. Fetched daily closes can run to hundreds of thousands, so pages ask for one screen.
+
+    ?count=1: just {count}. Without ?limit: every matching price (the original list form).
+    With ?limit (at most 500) and ?offset: {items, matched, total, offset, limit, sum, options}.
+    Filters: ?q (part of a ticker), ?ticker, ?source=manual|fetched, ?from, ?to.
+    Sort: ?sort=ticker|date|price|source and ?dir=asc|desc (default newest first).
+    """
+    args = request.args
+    q = _prices_filtered(args)
+    if args.get("count") == "1":  # just how many, for pages that only say so
         return jsonify({"count": q.count()})
-    points = q.order_by(PricePoint.ticker, PricePoint.date.desc()).all()
-    return jsonify([_price_json(p) for p in points])
+    if "limit" not in args:
+        return jsonify([_row_json(r) for r in q.order_by(PricePoint.ticker, PricePoint.date.desc()).all()])
+    try:
+        limit = min(MAX_LIMIT, max(1, int(args.get("limit"))))
+        offset = max(0, int(args.get("offset", 0)))
+    except ValueError:
+        return jsonify({"error": "limit and offset must be whole numbers"}), 422
+    sort = args.get("sort") if args.get("sort") in PRICE_SORTS else "date"
+    desc = (args.get("dir") or ("desc" if sort == "date" else "asc")) == "desc"
+    col = PRICE_SORTS[sort]
+    page = q.order_by(col.desc() if desc else col.asc(), PricePoint.date.desc(), PricePoint.ticker) \
+        .offset(offset).limit(limit).all()
+    options = None
+    if args.get("options", "1") != "0":
+        tickers = _prices_filtered(args, skip="ticker").with_entities(PricePoint.ticker).distinct()
+        options = {"ticker": [t for (t,) in tickers.order_by(PricePoint.ticker).all()],
+                   "source": [{"value": s, "label": label} for s, label in (("manual", "Entered"), ("fetched", "Fetched"))
+                              if _prices_filtered({**args, "source": s}).first()]}
+    return jsonify({"items": [_row_json(r) for r in page], "matched": q.count(),
+                    "total": db.session.query(func.count(PricePoint.id)).scalar(), "sum": 0,
+                    "offset": offset, "limit": limit, "options": options})
 
 
 @bp.route("/prices", methods=["POST"])

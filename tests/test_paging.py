@@ -61,3 +61,27 @@ def test_tax_summary_sends_grouped_entries(client, accounts):
     assert "items" not in body and body["item_count"] >= len(body["item_groups"]) > 0
     totals = [abs(g["total"]) for g in body["item_groups"]]
     assert totals == sorted(totals, reverse=True)
+
+
+def test_prices_page_filter_and_sort_on_the_server(client):
+    rows = [PricePoint(ticker=t, date=f"2026-{m:02d}-{d:02d}", price=100 * d + m, source="fetched" if t != "ACME" else None)
+            for t in ("GOOG", "MSFT", "ACME") for m in (1, 2) for d in range(1, 21)]
+    db.session.add_all(rows)
+    db.session.commit()
+    r = client.get("/api/prices?limit=50").get_json()
+    assert len(r["items"]) == 50 and r["matched"] == r["total"] == 120 and r["offset"] == 0
+    assert [i["date"] for i in r["items"]] == sorted((i["date"] for i in r["items"]), reverse=True)  # newest first
+    assert r["options"]["ticker"] == ["ACME", "GOOG", "MSFT"]
+    assert r["options"]["source"] == [{"value": "manual", "label": "Entered"}, {"value": "fetched", "label": "Fetched"}]
+    nxt = client.get("/api/prices?limit=50&offset=50&options=0").get_json()
+    assert nxt["options"] is None and not {i["id"] for i in nxt["items"]} & {i["id"] for i in r["items"]}
+
+    one = client.get("/api/prices?limit=500&ticker=goog&from=2026-02-01&sort=price&dir=asc").get_json()
+    assert one["matched"] == 20 and {i["ticker"] for i in one["items"]} == {"GOOG"}
+    assert [i["price"] for i in one["items"]] == sorted(i["price"] for i in one["items"])
+    assert one["options"]["ticker"] == ["ACME", "GOOG", "MSFT"]  # the ticker dropdown ignores its own filter
+
+    typed = client.get("/api/prices?limit=10&source=manual&q=cm").get_json()
+    assert typed["matched"] == 40 and all(i["ticker"] == "ACME" and i["source"] == "manual" for i in typed["items"])
+    assert client.get("/api/prices?limit=x").status_code == 422
+    assert len(client.get("/api/prices").get_json()) == 120  # the whole list without ?limit, as before
