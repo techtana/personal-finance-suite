@@ -2,8 +2,9 @@
 
 Cost of living
     Spending is money out that isn't a transfer between your own accounts (see
-    engine.plan_actual): imported transactions, plus what the recorded balances say
-    left that the imports don't show. Only complete months count, so a month the
+    engine.plan_actual) and isn't saved or invested (buying shares swaps cash for
+    shares; it doesn't cost anything): imported transactions, plus what the
+    recorded balances say left that the imports don't show. Only complete months count, so a month the
     imports only partly cover doesn't look cheap. With no imported history the plan's
     expected spending stands in, and `basis` says so.
 
@@ -21,6 +22,9 @@ Runway = net worth / a year of spending, for the liquid part and for all of it.
 """
 
 from __future__ import annotations
+
+# Money out in these categories is kept, not spent (importer.taxonomy: "Savings & investing").
+NOT_SPENDING = frozenset({"investment"})
 
 LIQUID_ACCOUNT_TYPES = frozenset({"checking", "savings", "brokerage", "cash", "money_market", "credit_card"})
 LIQUID_ASSET_KINDS = frozenset({"stock", "etf", "bond", "treasury", "reit", "crypto"})
@@ -48,6 +52,23 @@ def split_net_worth(entities: list[dict]) -> dict:
         part["net"] = part["have"] - part["owe"]
         part["items"].sort(key=lambda i: -abs(i["value"]))
     return {**out, "net_worth": out["liquid"]["net"] + out["long_term"]["net"]}
+
+
+def living_totals(pva: dict, leave_out=NOT_SPENDING) -> list[dict]:
+    """engine.plan_actual's per-month totals, recounted without the categories that aren't spending."""
+    rows = [r for r in pva["rows"] if r["category"] not in leave_out]
+    out = []
+    for i, t in enumerate(pva["totals"]):
+        t = dict(t)
+        for side in ("planned", "actual"):
+            if side == "actual" and t.get("actual_spending") is None:
+                continue
+            vals = [r["months"][i][side] or 0 for r in rows]
+            t[f"{side}_income"] = sum(v for v in vals if v > 0)
+            t[f"{side}_spending"] = -sum(v for v in vals if v < 0)
+            t[f"{side}_net"] = sum(vals)
+        out.append(t)
+    return out
 
 
 def _next_months(month: str, count: int) -> list[str]:

@@ -90,7 +90,7 @@ def test_position_api_uses_imported_spending_and_leaves_transfers_out(app, clien
     db.session.flush()
     for m in range(1, 12):
         for day, amount, cat in ((2, -150_000, "housing"), (15, -50_000, "groceries"),
-                                 (20, -500_000, "transfer"), (28, 600_000, "salary")):
+                                 (20, -500_000, "transfer"), (22, -300_000, "investment"), (28, 600_000, "salary")):
             db.session.add(ChangeEvent(date=f"2026-{m:02d}-{day:02d}", description="x", amount=amount, category=cat,
                                        account_id=chk.id, change_type="imported"))
     db.session.add(ChangeEvent(date="2026-12-02", description="x", amount=-1_000, category="groceries",
@@ -102,7 +102,7 @@ def test_position_api_uses_imported_spending_and_leaves_transfers_out(app, clien
     body = res.get_json()
     col = body["cost_of_living"]
     assert col["basis"] == "actual"
-    assert col["monthly_average"] == 200_000  # rent + groceries; the transfer is not spending
+    assert col["monthly_average"] == 200_000  # rent + groceries; transfers and buying shares are not spending
     assert col["projected_year"] == 12 * 200_000
     nw = body["net_worth"]
     assert nw["liquid"]["net"] > 0 and nw["long_term"]["net"] == 6_000_000 + 50_000_000 - 30_000_000
