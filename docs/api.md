@@ -44,6 +44,7 @@ make (`--db instance/load-demo.db` keeps it, for the `load-demo` preview).
   imported for the period). They are worked out on every request, so imports and undos move them.
   `GET /api/imports/<id>` adds `gap_effect`: the checks a committed import changed, with `before_gap`
 - `GET /api/net-worth/history?months=24&types=cash,asset` — Month-end values by type
+- `GET /api/position` — Where you stand: `cost_of_living` {basis actual|plan|none, monthly_average, recent, projected (next 12 months, each from the same month last year or the average), projected_year}, `net_worth` {liquid, long_term, net_worth}, `runway` {liquid_years, total_years, level}. See engine/security.py
 - `GET /api/plan-vs-actual?months=4` — Planned vs. imported amounts per category and month
 - `GET /api/assets`, `POST /api/assets`, `PATCH /api/assets/<id>` — Assets
 - `GET /api/prices`, `POST /api/prices`, `DELETE /api/prices/<id>` — Share prices (`?ticker=`; `?count=1` answers

@@ -65,6 +65,77 @@
 </a>
             </div>
 
+            <!-- Where you stand -->
+            <section class="card view p-5" x-show="pos" aria-labelledby="pos-title">
+                <div class="section-head">
+                    <div><h3 id="pos-title">Where you stand</h3>
+                        <p>What your life costs, what you could spend, and how long it would last at today's pace.</p></div>
+                    <span class="role-chip view">View only</span>
+                </div>
+                <template x-if="pos">
+                <div class="pos-grid">
+                    <!-- Cost of living -->
+                    <div class="pos-block">
+                        <p class="kpi-label">Cost of living</p>
+                        <template x-if="col.basis === 'none'">
+                            <p class="text-sm text-gray-500 mt-2">No spending to go on yet. <a class="text-blue-600 hover:underline" href="/import">Import transactions</a> or add expenses to your <a class="text-blue-600 hover:underline" href="/plan">Plan</a>.</p>
+                        </template>
+                        <template x-if="col.basis !== 'none'">
+                        <div>
+                            <p class="kpi-value"><span x-text="fmtWhole(col.monthly_average)"></span><span class="pos-unit"> / month lately</span></p>
+                            <p class="kpi-sub">
+                                <span x-text="'Next 12 months: about ' + fmtWhole(col.projected_year)"></span>
+                                <span x-show="col.last_12_months !== null" x-text="' (last 12: ' + fmtWhole(col.last_12_months) + ')'"></span>
+                            </p>
+                            <div class="chart-box pos-chart"><canvas id="colChart" role="img" :aria-label="'Monthly spending: the past ' + col.months_counted + ' months and the next 12 projected from last year'"></canvas></div>
+                            <p class="text-xs text-gray-500 mt-1" x-text="col.basis === 'actual'
+                                ? 'From ' + plural(col.months_counted, 'complete month') + ' of imported spending; transfers between your accounts are left out. Each coming month repeats the same month last year.'
+                                : 'From your plan’s expected expenses: import transactions to measure what you really spend.'"></p>
+                        </div>
+                        </template>
+                    </div>
+
+                    <!-- Net worth, liquid and not -->
+                    <div class="pos-block">
+                        <p class="kpi-label">Net worth, liquid and long-term</p>
+                        <p class="kpi-value" :class="nw.net_worth < 0 ? 'text-red-600' : ''" x-text="fmtWhole(nw.net_worth)"></p>
+                        <div class="pos-split" role="img" :aria-label="'Liquid ' + fmtWhole(nw.liquid.net) + ', long-term ' + fmtWhole(nw.long_term.net)">
+                            <span class="pos-seg liquid" :style="'flex-grow:' + Math.max(nw.liquid.net, 0)"></span>
+                            <span class="pos-seg long" :style="'flex-grow:' + Math.max(nw.long_term.net, 0)"></span>
+                        </div>
+                        <dl class="pos-rows">
+                            <div><dt><span class="pos-dot liquid"></span>Liquid</dt><dd :class="nw.liquid.net < 0 ? 'text-red-600' : ''" x-text="fmtWhole(nw.liquid.net)"></dd>
+                                <p class="pos-note">Bank accounts, brokerage, listed shares and crypto<span x-show="nw.liquid.owe" x-text="', less ' + fmtWhole(nw.liquid.owe) + ' on cards'"></span>.</p></div>
+                            <div><dt><span class="pos-dot long"></span>Long-term</dt><dd :class="nw.long_term.net < 0 ? 'text-red-600' : ''" x-text="fmtWhole(nw.long_term.net)"></dd>
+                                <p class="pos-note">Retirement accounts, property, vehicles and private holdings<span x-show="nw.long_term.owe" x-text="', less ' + fmtWhole(nw.long_term.owe) + ' in loans'"></span>.</p></div>
+                        </dl>
+                    </div>
+
+                    <!-- Runway -->
+                    <div class="pos-block">
+                        <p class="kpi-label">How long it would last</p>
+                        <template x-if="run.liquid_years === null">
+                            <p class="text-sm text-gray-500 mt-2">Shown once there is spending to measure against.</p>
+                        </template>
+                        <template x-if="run.liquid_years !== null">
+                        <div>
+                            <p class="kpi-value"><span x-text="duration(run.liquid_years)"></span><span class="pos-unit"> of spending on hand</span></p>
+                            <p class="kpi-sub" x-text="duration(run.total_years) + ' counting everything you own, less what you owe'"></p>
+                            <ol class="pos-ladder" aria-label="Financial security levels">
+                                <template x-for="l in LEVELS" :key="l.key">
+                                    <li :class="run.level && run.level.key === l.key ? 'on' : ''" :aria-current="run.level && run.level.key === l.key ? 'step' : null">
+                                        <span class="pos-step" x-text="l.label"></span><span class="pos-at" x-text="l.at"></span>
+                                    </li>
+                                </template>
+                            </ol>
+                            <p class="text-sm text-gray-700 mt-2" x-text="run.level ? run.level.text : ''"></p>
+                        </div>
+                        </template>
+                    </div>
+                </div>
+                </template>
+            </section>
+
             <!-- Needs attention -->
             <section class="card guidance p-5">
                 <div class="section-head">
@@ -134,7 +205,7 @@
 <script>
 function overviewPage() {
     const SOURCE = { rule: 'recurring', change: 'one-off', rsu: 'RSU', espp: 'ESPP', loan_payment: 'loan payment' };
-    let histChart = null, fcChart = null;
+    let histChart = null, fcChart = null, colChart = null;
     return {
         loading: true, rows: [], totals: { cash: 0, assets: 0, liabilities: 0, net_worth: 0 }, insights: [], buckets: [], upcoming: [],
         history: [], histTypes: ['cash', 'asset', 'liability'], histMonths: '12', histPartial: false, list: null, thisMonth: todayISO().slice(0, 7),
@@ -146,6 +217,19 @@ function overviewPage() {
         get change30() { const h = this.fullHistory; return h.length >= 2 ? h[h.length - 1].net_worth - h[h.length - 2].net_worth : null; },
         get change30From() { const h = this.fullHistory; return h.length >= 2 ? h[h.length - 2].date : ''; },
         fullHistory: [],
+        pos: null,
+        LEVELS: [{ key: 'thin', label: 'Thin', at: '< 3 mo' }, { key: 'cushion', label: 'Cushion', at: '3 mo+' },
+                 { key: 'secure', label: 'Secure', at: '1 yr+' }, { key: 'strong', label: 'Strong', at: '5 yr+' },
+                 { key: 'independent', label: 'Free', at: '25 yr+' }],
+        get col() { return this.pos.cost_of_living; },
+        get nw() { return this.pos.net_worth; },
+        get run() { return this.pos.runway; },
+        duration(y) {
+            if (y === null || y === undefined) return '—';
+            if (y < 1) { const m = Math.round(y * 12); return m < 1 ? 'Under a month' : m + (m === 1 ? ' month' : ' months'); }
+            const r = y < 10 ? Math.round(y * 10) / 10 : Math.round(y);
+            return r + (r === 1 ? ' year' : ' years');
+        },
 
         fmt(c) { return formatCurrency(c || 0); },
         count(t) { return this.rows.filter(r => (r.bucket || r.entity_type) === t).length; },
@@ -165,17 +249,37 @@ function overviewPage() {
             this.loading = false;
             if (!this.rows.length) return;
             const soon = addMonthsISO(1), today = todayISO();
-            const [ins, proj, hist] = await Promise.all([
+            const [ins, proj, hist, pos] = await Promise.all([
                 Alpine.store('app').insights().catch(() => ({ insights: [] })),
                 API.get('/projection?from=' + today + '&to=' + addMonthsISO(12)).catch(() => ({ buckets: [], events: [] })),
                 API.get('/net-worth/history?months=12').catch(() => ({ series: [] })),
+                API.get('/position').catch(() => null),
             ]);
+            this.pos = pos;
             this.insights = ins.insights || []; this.buckets = proj.buckets || []; this.fullHistory = hist.series || [];
             this.upcoming = (proj.events || []).filter(e => e.date <= soon).map((e, i) => ({ ...e, key: e.source_id + e.date + i, signed: e.type === 'income' ? e.amount : -e.amount, source: SOURCE[e.source_type] || e.source_type }));
             // The chart's default view is exactly this answer; ask again only when it is changed.
             if (this.histMonths === '12' && this.histTypes.length === 3) await this.showHistory(this.fullHistory);
             else await this.loadHistory();
-            await this.$nextTick(); this.drawForecast();
+            await this.$nextTick(); this.drawForecast(); this.drawCost();
+        },
+        drawCost() {
+            const canvas = document.getElementById('colChart'); if (!canvas || !this.pos) return;
+            if (colChart) colChart.destroy();
+            const past = this.col.recent.filter(r => r.complete), next = this.col.projected;
+            const pad = n => Array(n).fill(null);
+            colChart = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: { labels: [...past.map(r => r.month), ...next.map(r => r.month)], datasets: [
+                    { label: this.col.basis === 'actual' ? 'Spent' : 'Planned', data: [...past.map(r => r.spending / 100), ...pad(next.length)],
+                      backgroundColor: CHART.series[1], borderRadius: 3, grouped: false },
+                    { label: 'Projected', data: [...pad(past.length), ...next.map(r => r.spending / 100)],
+                      backgroundColor: 'rgba(235, 104, 52, .25)', borderColor: CHART.series[1], borderWidth: 1, borderRadius: 3, grouped: false },
+                ] },
+                options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: chartTooltipMoney } } },
+                    scales: { y: { beginAtZero: true, ticks: { callback: chartMoneyTick, maxTicksLimit: 4 } },
+                              x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } } } },
+            });
         },
         toggleType(t) {
             this.histTypes = this.histTypes.includes(t) ? this.histTypes.filter(x => x !== t) : [...this.histTypes, t];

@@ -433,3 +433,26 @@ table.data.dense thead th, table.data.dense tbody td { padding: 8px 10px; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Where you stand (overview) */
+.pos-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+@media (min-width: 1280px) { .pos-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 28px; } .pos-block + .pos-block { border-left: 1px solid var(--line); padding-left: 28px; } }
+@media (max-width: 1279px) { .pos-block + .pos-block { border-top: 1px solid var(--line); padding-top: 20px; } }
+.pos-unit { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.chart-box.pos-chart { height: 150px; margin-top: 10px; }
+.pos-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--line-soft); margin: 12px 0 10px; }
+.pos-seg { flex-basis: 0; min-width: 0; }
+.pos-seg.liquid, .pos-dot.liquid { background: #2a78d6; }
+.pos-seg.long, .pos-dot.long { background: #94a3b8; }
+.pos-seg.liquid + .pos-seg.long { border-left: 2px solid #fff; }
+.pos-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; vertical-align: middle; }
+.pos-rows > div { display: grid; grid-template-columns: 1fr auto; padding: 6px 0; }
+.pos-rows dt { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.pos-rows dd { font-size: 14px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pos-note { grid-column: 1 / -1; font-size: 12px; color: var(--muted-2); margin-top: 1px; }
+.pos-ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 14px; }
+.pos-ladder li { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; border-radius: 6px; background: var(--line-soft); text-align: center; }
+.pos-ladder li.on { background: #2a78d6; }
+.pos-step { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--ink-2); }
+.pos-at { font-size: 10px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+.pos-ladder li.on .pos-step, .pos-ladder li.on .pos-at { color: #fff; }

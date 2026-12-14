@@ -309,6 +309,18 @@ def _plan_vs_actual(today: str, count: int) -> dict:
                                       unexplained=ledger.unexplained_flows(checks))
 
 
+@bp.route("/position", methods=["GET"])
+def position():
+    """Where you stand: recent and projected cost of living, liquid and long-term net worth,
+    and how many years of spending each covers (see engine.security)."""
+    from engine import security
+
+    today = _data.today_iso(request.args.get("today"))
+    pva = _plan_vs_actual(today, 13)  # the past 12 months and this one
+    return jsonify({**security.summary(_data.load_entities(today=today), pva["totals"], today[:7]),
+                    "today": today})
+
+
 def collect_insights(today: str) -> list[dict]:
     from api.taxes import compute_tax_summary
 

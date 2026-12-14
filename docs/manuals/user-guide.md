@@ -46,6 +46,10 @@ On a new install, **Overview** shows "Three steps to a first picture".
 
 Where you stand today. Tiles for **Net worth**, **Cash**, **Assets**, **Liabilities** and **This month, planned**. The net worth tile shows the change since the last month-end. Below them:
 
+- **Where you stand**: what your life costs and how long your money would last.
+  - *Cost of living*: the average complete month of spending lately (imported transactions, plus what your recorded balances show left that the imports don't; transfers between your own accounts don't count), and the next 12 months, each one costing what the same month did last year. With nothing imported yet, your Plan's expenses stand in.
+  - *Net worth, liquid and long-term*: liquid is checking, savings, brokerage, listed shares and crypto, less card balances; long-term is retirement accounts, property, vehicles and private holdings, less loans.
+  - *How long it would last*: liquid net worth divided by the next 12 months' spending, and the same for everything you own. The level (Thin under 3 months, Cushion, Secure from 1 year, Strong from 5, Free from about 25, where a 4% yearly draw would pay for life as it is now) says what that means.
 - **Needs your attention**: up to four items from Insights.
 - **What you have and owe, over time**: recorded values for 12 months, 2 years or 5 years.
 - **Next 12 months**: the forecast in short.
