@@ -4,9 +4,11 @@ Every page that shows a balance, a forecast or an insight goes through these, so
 "current value" and "net worth" mean the same thing everywhere.
 """
 
+import threading
 from datetime import date
 
 from flask import has_request_context, request
+from sqlalchemy import event, func
 
 from engine import holdings, ledger
 from models import Account, Asset, ChangeEvent, ImportBatch, ImportRow, Loan, PricePoint, Rule, Settings, Snapshot, db
@@ -177,21 +179,54 @@ def loan_dicts() -> list[dict]:
 
 
 def latest_prices(today: str | None = None) -> dict:
-    """{ticker: cents per share}, the most recent hand-entered price on or before today."""
+    """{ticker: cents per share}, the most recent price on file on or before today."""
     today = today or date.today().isoformat()
     out: dict = {}
-    for p in PricePoint.query.order_by(PricePoint.date.asc()).all():
-        if p.date <= today:
-            out[p.ticker.upper()] = p.price
+    for sym in (series := price_history()):
+        cents, _ = holdings.price_on(series, sym, today)
+        if cents is not None:
+            out[sym] = cents
     return out
 
 
+# Every price on file, built once per process and shared by every request and thread.
+# Fetched daily closes can run to hundreds of thousands of rows; building them per
+# request, several requests at once, is what ran a small server out of memory.
+# It is rebuilt when the price table changes: a write through the ORM bumps
+# _price_writes, and the key's counts and sums catch bulk deletes and restores.
+_price_cache: dict = {"key": None, "series": None}
+_price_lock = threading.Lock()
+_price_writes = [0]
+
+
+@event.listens_for(PricePoint, "after_insert")
+@event.listens_for(PricePoint, "after_update")
+@event.listens_for(PricePoint, "after_delete")
+def _price_written(*_):
+    _price_writes[0] += 1
+
+
+def _price_key() -> tuple:
+    counts = db.session.query(func.count(PricePoint.id), func.min(PricePoint.date), func.max(PricePoint.date),
+                              func.total(PricePoint.price), func.total(func.length(PricePoint.ticker))).one()
+    return (id(db.engine), _price_writes[0], *counts)
+
+
 def price_history() -> dict:
-    """Every price on file as {symbol: ([dates], [cents])} (see engine.holdings.price_series)."""
+    """Every price on file as {symbol: ([dates], [cents])} (see engine.holdings.price_series).
+
+    Shared between requests: treat it as read-only.
+    """
     memo = _request_memo()
     if memo is not None and "price_series" in memo:
         return memo["price_series"]
-    series = holdings.price_series(db.session.query(PricePoint.ticker, PricePoint.date, PricePoint.price).all())
+    key = _price_key()
+    with _price_lock:
+        if _price_cache["key"] != key:
+            _price_cache["series"] = holdings.price_series(
+                db.session.query(PricePoint.ticker, PricePoint.date, PricePoint.price).all())
+            _price_cache["key"] = key
+        series = _price_cache["series"]
     if memo is not None:
         memo["price_series"] = series
     return series

@@ -30,12 +30,15 @@ def then_vs_now():
         today = date.today().isoformat()
 
     txns = _data.balance_txns(today)
+    rules = [{"id": r.id, "name": r.name, "rule_type": r.rule_type, "start_date": r.start_date,
+              "schedule": r.schedule, "config": r.config}
+             for r in Rule.query.filter_by(is_active=True).all()]
+    # Only the grants' own tickers are looked up: fetched brokerage prices can run to
+    # hundreds of thousands of rows that this page never uses.
+    tickers = {((r["config"] or {}).get("ticker") or "").upper() for r in rules if r["rule_type"] in ("rsu", "espp")}
+    series = _data.price_history()
     payload = build_lookback(
-        rules=[
-            {"id": r.id, "name": r.name, "rule_type": r.rule_type, "start_date": r.start_date,
-             "schedule": r.schedule, "config": r.config}
-            for r in Rule.query.filter_by(is_active=True).all()
-        ],
+        rules=rules,
         assets=[
             {"id": a.id, "name": a.name, "category": a.category, "ticker": a.ticker, "quantity": a.quantity,
              "current_value": a.current_value, "cost_basis": a.cost_basis, "acquired_date": a.acquired_date,
@@ -56,7 +59,8 @@ def then_vs_now():
             {"entity_type": s.entity_type, "entity_id": s.entity_id, "date": s.date, "value": s.value}
             for s in Snapshot.query.all()
         ],
-        prices=[_price_json(p) for p in PricePoint.query.all()],
+        prices=[{"ticker": t, "date": d, "price": c}
+                for t in tickers if t in series for d, c in zip(*series[t])],
         today=today,
     )
     return jsonify(payload)

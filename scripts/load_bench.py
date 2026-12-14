@@ -97,7 +97,7 @@ def main():
             "/api/net-worth/history?months=120", "/api/plan-vs-actual?months=4", "/api/changes", "/api/rules",
             "/api/prices", "/api/then-vs-now", "/api/taxes/summary", "/api/activity?limit=200",
             f"/api/balances/{chk}/ledger?limit=100", f"/api/snapshots?entity_type=cash&entity_id={chk}",
-            "/api/accounts", "/api/categories"]
+            "/api/accounts", "/api/categories", "/api/position"]
     client = app.test_client()
     out = []
     for u in urls:
