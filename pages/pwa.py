@@ -8,6 +8,7 @@ service worker embeds the same version, which is how an installed app notices an
 import hashlib
 import json
 import os
+import time
 
 from flask import Response, current_app, has_request_context, render_template, request, url_for
 
@@ -39,13 +40,25 @@ def _compute_version() -> str:
     return h.hexdigest()[:12]
 
 
+_version_cache = {"at": 0.0, "version": None}
+
+
 def asset_version() -> str:
-    """Computed once per request (a page asks for it about ten times)."""
+    """Computed once per request (a page asks for it about ten times), and outside
+    development reused for a minute, so a page view doesn't walk the static folder."""
     if not has_request_context():
         return _compute_version()
     version = getattr(request, "_asset_version", None)
     if version is None:
-        version = request._asset_version = _compute_version()
+        app = current_app
+        reuse = not (app.debug or app.testing)
+        now = time.monotonic()
+        if reuse and _version_cache["version"] and now - _version_cache["at"] < 60:
+            version = _version_cache["version"]
+        else:
+            version = _compute_version()
+            _version_cache.update(at=now, version=version)
+        request._asset_version = version
     return version
 
 

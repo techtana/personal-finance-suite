@@ -431,9 +431,11 @@ function planPage() {
             if (p.get('edit')) { const r = this.rules.find(x => x.id === p.get('edit')); if (r) this.openEditRule(r); }
         },
         async loadLookups() {
-            try { this.accounts = await API.get('/accounts'); } catch (e) {}
-            try { this.categories = await API.get('/categories'); } catch (e) {}
-            try { const t = await API.get('/taxes/treatments'); this.treatments = { income: t.income, expense: t.expense }; } catch (e) {}
+            await Promise.all([
+                API.get('/accounts').then(a => { this.accounts = a; }).catch(() => {}),
+                API.get('/categories').then(c => { this.categories = c; }).catch(() => {}),
+                API.get('/taxes/treatments').then(t => { this.treatments = { income: t.income, expense: t.expense }; }).catch(() => {}),
+            ]);
         },
         async loadRules() {
             this.rulesLoading = true;

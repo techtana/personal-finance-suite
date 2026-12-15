@@ -2,6 +2,7 @@
 {% import "_ui.html" as ui %}
 {% import "_icons.html" as ic %}
 
+{% block chart_js %}<script src="{{ asset('vendor/chart.umd.min.js') }}" defer></script>{% endblock %}
 {% block content %}
 <div x-data="balancesPage()" class="space-y-6" x-cloak>
 

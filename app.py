@@ -4,6 +4,7 @@ from flask_migrate import Migrate
 from config import get_config
 from sqlalchemy import inspect, text
 from models import db
+import perf  # noqa: F401  (SQLite settings on every new connection)
 
 migrate = Migrate()
 
@@ -113,6 +114,10 @@ def create_app(config=None):
     # Who is asking, the audit log and the stale-save check
     import audit
     audit.init_app(app)
+
+    # SQLite settings, compressed and cached answers, long-lived static files
+    import perf
+    perf.init_app(app)
 
     @app.route("/healthz")
     def healthz():

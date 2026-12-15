@@ -37,7 +37,7 @@
     <script src="{{ asset('pwa.js') }}"></script>
     <script src="{{ asset('app.js') }}"></script>
     <script src="{{ asset('list.js') }}"></script>
-    <script src="{{ asset('vendor/chart.umd.min.js') }}" defer></script>
+    {% block chart_js %}{% endblock %}
     <script src="{{ asset('vendor/alpine.min.js') }}" defer></script>
 </head>
 <body class="app-body">
