@@ -272,12 +272,22 @@ def _entity_value(entity: dict, history: list, iso: str):
     A brokerage account (one with `trades`) is its cash plus the market value of the
     shares it held that day, at the price on file for that day (engine.holdings).
     """
-    v = _base_value(entity, history, iso)
-    if entity.get("trades"):
-        shares = value_on(entity["trades"], entity.get("price_series") or {}, iso)
-        if shares or v is not None:
-            return (v or 0) + shares
+    v, shares = entity_parts(entity, history, iso)
+    if shares or (v is not None and entity.get("trades")):
+        return (v or 0) + shares
     return v
+
+
+def entity_parts(entity: dict, history: list, iso: str) -> tuple:
+    """(recorded value or None, market value of shares held) on a date.
+
+    The shares are 0 for anything without trades. Net worth totals count a brokerage
+    account's shares as assets and its cash as cash (api._data.totals), so a history
+    split by kind needs the two apart.
+    """
+    v = _base_value(entity, history, iso)
+    shares = value_on(entity["trades"], entity.get("price_series") or {}, iso) if entity.get("trades") else 0
+    return v, shares
 
 
 def _base_value(entity: dict, history: list, iso: str):

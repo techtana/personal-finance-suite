@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify, request
 
 from api import _data
 from engine import insights as insights_engine
-from engine.lookback import _entity_value, _month_ends
+from engine.lookback import _entity_value, _month_ends, entity_parts
 from engine import ledger, plan_actual
 from models import Account, Asset, Category, ChangeEvent, ImportBatch, ImportRow, Loan, Snapshot, db
 from schemas import AccountSchema, AssetSchema, LoanSchema
@@ -270,20 +270,27 @@ def net_worth_history():
     types = {t for t in (request.args.get("types") or "").split(",") if t}
     ids = {i for i in (request.args.get("ids") or "").split(",") if i}
     snaps = _data.snapshot_history()
+    # A brokerage account counts twice over, as the tiles do: its cash under its own
+    # bucket, the shares it holds under assets.
     entities = [e for e in _data.load_entities(snaps, today=today)
-                if (not types or _data.bucket(e) in types) and (not ids or e["id"] in ids)]
+                if (not types or _data.bucket(e) in types or (e.get("trades") and "asset" in types))
+                and (not ids or e["id"] in ids)]
+    key = {"cash": "cash", "asset": "assets", "liability": "liabilities"}
     start = (date.fromisoformat(today).replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
     points = []
     for iso in list(_month_ends(start.isoformat(), today)) + [today]:
         row = {"date": iso, "month": iso[:7], "cash": 0, "assets": 0, "liabilities": 0, "partial": False}
         known = 0
         for e in entities:
-            v = _entity_value(e, snaps.get((e["type"], e["id"]), []), iso)
-            if v is None:
+            v, shares = entity_parts(e, snaps.get((e["type"], e["id"]), []), iso)
+            if v is None and not shares:
                 row["partial"] = True
                 continue
             known += 1
-            row[{"cash": "cash", "asset": "assets", "liability": "liabilities"}[_data.bucket(e)]] += v
+            if not types or _data.bucket(e) in types:
+                row[key[_data.bucket(e)]] += v or 0
+            if not types or "asset" in types:
+                row["assets"] += shares
         if known:
             row["net_worth"] = row["cash"] + row["assets"] - row["liabilities"]
             points.append(row)

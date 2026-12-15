@@ -114,6 +114,21 @@ def test_the_account_is_worth_its_cash_plus_its_shares(client, broker):
     assert sell["symbol"] == "ACME" and led["current"] == cash
 
 
+
+def test_net_worth_history_counts_the_shares_as_assets_like_the_totals(client, broker):
+    _import(client, broker)
+    db.session.add(PricePoint(ticker="ACME", date="2026-12-05", price=3000, source="fetched"))
+    db.session.commit()
+    totals = client.get("/api/balances?today=2026-12-08").get_json()["totals"]
+    last = client.get("/api/net-worth/history?months=2&today=2026-12-08").get_json()["series"][-1]
+    assert (last["cash"], last["assets"]) == (totals["cash"], totals["assets"]) == (totals["cash"], 300_00)
+    assert last["net_worth"] == totals["net_worth"]
+    # Each box on the chart keeps its own part of the account.
+    only_cash = client.get("/api/net-worth/history?months=2&types=cash&today=2026-12-08").get_json()["series"][-1]
+    only_assets = client.get("/api/net-worth/history?months=2&types=asset&today=2026-12-08").get_json()["series"][-1]
+    assert (only_cash["cash"], only_cash["assets"]) == (totals["cash"], 0)
+    assert (only_assets["cash"], only_assets["assets"]) == (0, 300_00)
+
 def test_sales_and_dividends_count_on_taxes(client, broker):
     _import(client, broker)
     s = client.get("/api/taxes/summary?year=2026").get_json()
