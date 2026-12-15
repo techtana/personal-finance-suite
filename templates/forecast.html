@@ -228,8 +228,7 @@ function forecastPage() {
         async reload() {
             this.error = '';
             try {
-                const to = new Date(); to.setFullYear(to.getFullYear() + parseInt(this.range));
-                const q = '/projection?from=' + todayISO() + '&to=' + to.toISOString().slice(0, 10) + '&history=12' + (this.disabled.length ? '&disable=' + this.disabled.join(',') : '');
+                const q = '/projection?from=' + todayISO() + '&to=' + addMonthsISO(12 * parseInt(this.range)) + '&history=12' + (this.disabled.length ? '&disable=' + this.disabled.join(',') : '');
                 const d = await API.get(q);
                 const shape = (e, i) => ({ ...e, key: e.source_id + e.date + i, month: e.date.slice(0, 7), signed: e.type === 'income' ? e.amount : -e.amount, source: SOURCE[e.source_type] || e.source_type,
                     href: e.source_type === 'loan_payment' ? '/balances?type=liability' : (e.source_type === 'change' ? '/plan?c_q=' + encodeURIComponent(e.label) : '/plan?edit=' + e.source_id) });

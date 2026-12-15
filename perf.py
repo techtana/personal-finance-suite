@@ -244,7 +244,8 @@ WARM_DELAY = 1.5          # seconds of quiet after the last change
 WARM_PATHS = 24           # how many recently asked-for answers are kept ready
 # Asked for by every page or by Overview with no date in the address; ready from startup.
 STARTUP_PATHS = ("/api/insights?", "/api/balances?", "/api/position?", "/api/net-worth/history?months=12")
-INTERNAL = "finance.internal"  # a WSGI environ key: set by the precompute only, never by a browser
+INTERNAL = "finance.internal"  # a WSGI environ key: set by the app itself, never by a browser
+FOR_PAGE = "finance.for_page"  # ...when building a page's first answers into it (pages/boot.py)
 
 _recent: OrderedDict = OrderedDict()
 _recent_lock = threading.Lock()
@@ -324,8 +325,8 @@ def init_app(app) -> None:
             return None
         key = _key()
         request.environ["perf.key"] = key
-        if not request.environ.get(INTERNAL):
-            _note_path(request.full_path)
+        if not request.environ.get(INTERNAL) or request.environ.get(FOR_PAGE):
+            _note_path(request.full_path)  # what pages need: kept ready after each change
         entry = cache.get(key)
         if entry is not None:
             return _from_entry(entry)

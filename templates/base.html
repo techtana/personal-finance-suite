@@ -167,5 +167,6 @@
         <button type="button" class="btn btn-primary btn-sm" @click="$store.pwa.applyUpdate()">Reload</button>
     </div>
 </div>
+{% if boot %}<script type="application/json" id="boot-data">{{ boot|tojson }}</script>{% endif %}
 </body>
 </html>
