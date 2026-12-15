@@ -43,6 +43,21 @@ REPO=finance; IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/app:latest"
 
 say()    { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 exists() { "$@" >/dev/null 2>&1; }
+# One gcloud call that gives up after a minute (where `timeout` exists; macOS lacks it), so a
+# hung connection can't stop the script the way gcloud's own long wait can.
+short()  { if command -v timeout >/dev/null; then timeout 60 "$@"; else "$@"; fi; }
+vm_status() { short gcloud compute instances describe "$NAME" --zone "$ZONE" --format 'value(status)' 2>/dev/null | tr -d '\r' || true; }
+# wait_vm STATUS SECONDS: poll until the VM reports STATUS; fails after SECONDS.
+wait_vm() {
+  local want="$1" limit="$2" waited=0 now
+  while :; do
+    now="$(vm_status)"
+    printf '\r  VM: %-14s' "${now:-unknown}"
+    [[ "$now" == "$want" ]] && { echo; return 0; }
+    (( waited >= limit )) && { echo; return 1; }
+    sleep 5; waited=$((waited + 5))
+  done
+}
 
 [[ -s static/build/tailwind.css ]] || {
   echo "static/build/tailwind.css is missing. Run: python scripts/build_css.py" >&2; exit 1; }
@@ -55,7 +70,7 @@ VM_EXISTS=0; exists gcloud compute instances describe "$NAME" --zone "$ZONE" && 
 
 if [[ "$VM_EXISTS" == 1 && -z "$ALLOWED_LOGINS_GIVEN" ]]; then
   # A re-deploy must not quietly open the app to the whole tailnet: keep the list the VM has.
-  ALLOWED_LOGINS="$(gcloud compute instances describe "$NAME" --zone "$ZONE"     --format 'value(metadata.items.allowed-logins)' 2>/dev/null | tr -d '' | tr ';' ',')"
+  ALLOWED_LOGINS="$(gcloud compute instances describe "$NAME" --zone "$ZONE"     --format 'value(metadata.items.allowed-logins)' 2>/dev/null | tr -d '\r' | tr ';' ',')"
 fi
 if [[ -n "$ALLOWED_LOGINS" ]]; then
   echo "Allowed logins: $(tr ',' '
@@ -174,8 +189,30 @@ else
     --metadata-from-file startup-script=deploy/startup.sh --metadata "$METADATA"
   # A clean shutdown and boot, not SSH: no SSH key is created on your account, and the startup
   # script (which runs on every boot) pulls the new image. The data disk is untouched.
-  gcloud compute instances stop "$NAME" --zone "$ZONE"
-  gcloud compute instances start "$NAME" --zone "$ZONE"
+  # Each step is sent without waiting (--async), then the VM's status is polled: gcloud's own
+  # wait can hang until it times out after the stop has finished, which used to end the script
+  # with the VM stopped and the app offline.
+  START_BY_HAND="gcloud compute instances start $NAME --zone $ZONE --project $PROJECT_ID"
+  echo "  stopping (a clean shutdown; usually under 3 minutes)"
+  short gcloud compute instances stop "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
+  if ! wait_vm TERMINATED 600; then
+    echo "The VM did not stop within 10 minutes (it reports: $(vm_status)). Nothing was lost; run" >&2
+    echo "this script again, or check the VM in the Cloud Console." >&2
+    exit 1
+  fi
+  echo "  starting on the new image"
+  started=0
+  for attempt in 1 2 3; do
+    short gcloud compute instances start "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
+    if wait_vm RUNNING 180; then started=1; break; fi
+    echo "  the VM has not started yet (attempt $attempt of 3); asking again"
+  done
+  if [[ "$started" != 1 ]]; then
+    echo "The VM is STOPPED and the app is offline: it would not start (Google may be short of" >&2
+    echo "$MACHINE_TYPE machines in $ZONE). Start it by hand; it boots the new image by itself:" >&2
+    echo "  $START_BY_HAND" >&2
+    exit 1
+  fi
 fi
 
 say "Waiting for the server to come up (first boot takes 3-6 minutes, a restart about 2)"
