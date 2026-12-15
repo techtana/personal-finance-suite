@@ -75,10 +75,14 @@ def tax_summary():
         year = int(request.args.get("year") or datetime.utcnow().year)
     except ValueError:
         return jsonify({"error": "year must be a number"}), 422
-    try:
-        stock_prices = json.loads(request.args.get("prices", "{}"))
-    except Exception:
-        stock_prices = {}
+    if "prices" in request.args:
+        try:
+            stock_prices = json.loads(request.args["prices"])
+        except Exception:
+            stock_prices = {}
+    else:
+        # Same prices the Overview insights use, so both pages value a vest alike.
+        stock_prices = _data.latest_prices()
 
     summary = compute_tax_summary(year, stock_prices)
     # A year of imported transactions is thousands of items; the page lists them

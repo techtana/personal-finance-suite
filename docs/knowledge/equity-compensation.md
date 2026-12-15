@@ -207,8 +207,8 @@ Result: `4250 {'contribution_per_period': 100000, 'total_contribution': 600000, 
 
 - Resolved 2026-11-25 (PR #15): the last vest absorbs the remainder, so the default 2.0833 percent monthly schedule vests the whole grant over 36 months after the cliff, and settings that make no schedule are refused instead of saved.
 - Should the forecast fall back to the grant price when no market price exists, as the tax code does? Today the forecast drops the vest silently and the tax estimate values it at the grant price.
-- The Taxes page asks for `/taxes/summary?year=...` with no prices, and the API reads prices only from a query parameter. So the Taxes page values RSU vests at the grant price, while the Overview insights use the latest stored prices. This is from reading `templates/taxes.html` and `api/taxes.py`, not from running the page. Is that intended?
-- When a stored withholding rate or discount is 0, the edit form shows the default (22 or 15) instead, because zero counts as empty in `openEditRule`. Saving then changes the value. Confirmed by reading `templates/plan.html` only, not by running the page.
+- Resolved 2026-12-15: `/taxes/summary` now falls back to the latest stored prices when the request has no `prices` query, so the Taxes page and the Overview insights value a vest alike. An explicit `prices` query still wins.
+- Resolved 2026-12-15: the Edit rule form keeps a stored 0 (withholding, discount, cliff months, cliff and later vest percent) instead of showing the default.
 - Should the ESPP contribution fields compute the period amounts, or be removed from the form?
 - Is the per-vest withholding rate worth splitting into federal, payroll and state parts?
 - Should `engine/espp.py` be wired in or deleted? Its `immediate_gain` does not mean what its docstring says.
@@ -223,6 +223,8 @@ Result: `4250 {'contribution_per_period': 100000, 'total_contribution': 600000, 
 - Project files: `docs/SRD.md` sections 9.1 and 9.2, and the plans under `docs/design/plans/`.
 
 ## Changes
+
+2026-12-15: two open questions resolved (Taxes page share prices; zero values in the Edit rule form).
 
 2026-11-26: the vest builder findings marked fixed by PR #15 (whole grant vests, empty schedules refused, no zero-share vest) and PR #16 (month-end dates no longer drift), with rerun output; section 5.3 rewritten to match; the rounding question resolved.
 

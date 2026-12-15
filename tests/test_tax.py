@@ -246,3 +246,24 @@ def test_api_round_trip(client):
     assert r["summary"]["state_tax"] == 600_000
     assert r["deductions"]["parts"][2]["amount"] == 200_000
     assert client.get("/taxes").status_code == 200
+
+
+def test_taxes_page_values_rsu_vests_at_the_stored_price(client):
+    """The Taxes page and the Overview insights must use the same share price."""
+    from models import PricePoint, db
+    cfg = {"ticker": "ACME", "total_shares": 12_000, "grant_date": "2026-01-01", "price_at_grant": 1_000,
+           "withholding_rate": 0, "cliff_months": 0, "cliff_percent": 0,
+           "subsequent_frequency": "monthly", "subsequent_percent": 833}
+    r = client.post("/api/rules", json={"name": "ACME grant", "rule_type": "rsu", "start_date": "2026-01-01",
+                                        "frequency": "monthly", "config": cfg})
+    assert r.status_code in (200, 201), r.get_json()
+    before = client.get("/api/taxes/summary?year=2026").get_json()
+    assert any("grant price" in a for a in before["assumptions"])
+    db.session.add(PricePoint(ticker="ACME", date="2026-06-01", price=5_000, source="fetched"))
+    db.session.commit()
+    after = client.get("/api/taxes/summary?year=2026").get_json()
+    assert not any("grant price" in a for a in after["assumptions"])
+    assert after["summary"]["gross_income"] > before["summary"]["gross_income"]
+    # An explicit prices query still wins.
+    forced = client.get('/api/taxes/summary?year=2026&prices={"ACME":1000}').get_json()
+    assert forced["summary"]["gross_income"] == before["summary"]["gross_income"]
