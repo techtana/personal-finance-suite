@@ -7,3 +7,7 @@ for the home runner all live in this process's memory; a second process would no
 from app import create_app
 
 app = create_app()
+
+import perf  # noqa: E402
+
+perf.start_precompute(app)  # this process serves pages: keep the costliest answers ready

@@ -261,7 +261,10 @@ class Tray:
 
             from app import create_app
 
-            self.local_server = create_server(create_app(), host="127.0.0.1", port=cfg.LOCAL_PORT, threads=8)
+            import perf
+            flask_app = create_app()
+            perf.start_precompute(flask_app)
+            self.local_server = create_server(flask_app, host="127.0.0.1", port=cfg.LOCAL_PORT, threads=8)
             log(f"local app on http://127.0.0.1:{cfg.LOCAL_PORT}")
             self.refresh()
             self.local_server.run()

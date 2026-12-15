@@ -192,3 +192,66 @@ def test_two_requests_for_the_same_answer_share_one_computation(app, client, mon
         t.join()
     assert len(calls) == 1
     assert sorted(results) == ["hit", "hit", "miss"]
+
+
+def test_a_commit_that_wrote_nothing_keeps_the_cache(app, client):
+    _add_account(client, "Checking", 10000)
+    client.get("/api/balances")
+    db.session.commit()  # nothing new, like the price fetcher's daily run
+    assert client.get("/api/balances").headers["X-Cache"] == "hit"
+
+
+def test_a_bulk_delete_clears_the_cache(app, client):
+    from models import Account
+    _add_account(client, "Checking", 10000)
+    assert len(_json(client.get("/api/balances"))["rows"]) == 1
+    db.session.query(Account).delete()
+    db.session.commit()
+    r = client.get("/api/balances")
+    assert r.headers["X-Cache"] == "miss" and _json(r)["rows"] == []
+
+
+def test_an_answer_computed_before_a_change_is_not_kept(app, client):
+    import perf
+    _add_account(client, "Checking", 10000)
+    client.get("/api/balances")
+    stale_key = (perf._generation[0] - 1,) + ("x",)
+    perf.cache.put(stale_key, perf._Entry(b"{}", "application/json", {}))
+    assert client.get("/api/balances").headers["X-Cache"] == "hit"  # the newer answer survived
+    assert perf.cache.get(stale_key) is None
+
+
+def test_in_memory_status_is_never_cached(client):
+    client.get("/api/prices/status")
+    assert client.get("/api/prices/status").headers.get("X-Cache") is None
+
+
+def test_big_answers_are_held_only_compressed(client):
+    import perf
+    entry = perf._Entry(b'{"x": "' + b"a" * 50000 + b'"}', "application/json", {})
+    assert entry.size == len(entry.gz) < 1000
+    assert entry.body.startswith(b'{"x": "aaa')
+
+
+def test_a_gzipped_static_file_can_be_revalidated(client):
+    page = client.get("/overview").get_data(as_text=True)
+    url = next(part.split('"')[0] for part in page.split('href="') if "build/tailwind.css" in part.split('"')[0])
+    first = client.get(url, headers=GZ)
+    again = client.get(url, headers={**GZ, "If-None-Match": first.headers["ETag"]})
+    assert again.status_code == 304 and not again.data
+
+
+def test_cli_apps_do_not_precompute(tmp_path, monkeypatch):
+    import perf
+    from config import ProductionConfig
+
+    class Cfg(ProductionConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'cli.db'}"
+        FINANCE_DB_PATH = str(tmp_path / "cli.db")
+        IMPORT_STORAGE_DIR = str(tmp_path / "imports")
+        BACKUP_SCHEDULER = False
+
+    monkeypatch.setenv("PRICE_SOURCE", "off")
+    monkeypatch.setitem(perf._warm, "app", None)
+    create_app(Cfg)  # what `flask --app app:create_app ...` builds
+    assert perf._warm["app"] is None

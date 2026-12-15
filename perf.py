@@ -45,6 +45,8 @@ YEAR = 365 * 24 * 3600
 # requests: they depend only on the data, the address and the date.
 CACHEABLE = ("/api/balances", "/api/insights", "/api/position", "/api/projection", "/api/net-worth/history",
              "/api/plan-vs-actual", "/api/then-vs-now", "/api/taxes/summary", "/api/changes", "/api/prices")
+# ...except these, which report state kept in memory (the price fetcher's last run), not data.
+NOT_CACHEABLE_SUFFIXES = ("/status", "/holdings")
 MAX_ENTRIES = 64
 MAX_BYTES = 24 * 1024 * 1024  # of compressed bodies; a 4 MB answer is ~300 KB gzipped
 
@@ -76,6 +78,7 @@ _generation = [0]
 def bump() -> None:
     """The data changed: every cached answer is out of date."""
     _generation[0] += 1
+    cache.clear()
 
 
 def _db_stamp() -> tuple:
@@ -95,18 +98,24 @@ def _db_stamp() -> tuple:
 # ── answer cache ──────────────────────────────────────────────────────────────
 
 class _Entry:
-    __slots__ = ("body", "gz", "mimetype", "etag", "headers")
+    """One answer. Big ones are kept only compressed; the rare client without gzip gets it unpacked."""
+    __slots__ = ("_body", "gz", "mimetype", "etag", "headers")
 
     def __init__(self, body: bytes, mimetype: str, headers: dict):
-        self.body = body
         self.gz = gzip.compress(body, 6) if len(body) >= MIN_COMPRESS else None
+        self._body = None if self.gz is not None else body
         self.mimetype = mimetype
         self.etag = 'W/"' + hashlib.sha1(body).hexdigest()[:20] + '"'
         self.headers = headers
 
     @property
+    def body(self) -> bytes:
+        return self._body if self._body is not None else gzip.decompress(self.gz)
+
+    @property
     def size(self) -> int:
-        return len(self.gz) if self.gz is not None else len(self.body)
+        """Every byte the entry holds."""
+        return len(self.gz) if self.gz is not None else len(self._body)
 
 
 class AnswerCache:
@@ -130,11 +139,13 @@ class AnswerCache:
         if entry.size > MAX_BYTES // 4:
             return
         with self._lock:
+            if key[0] != _generation[0]:
+                return  # computed before the latest change: already out of date, and newer answers stay
             old = self._items.pop(key, None)
             if old is not None:
                 self._bytes -= old.size
             # Anything keyed to an older generation can never be served again.
-            for k in [k for k in self._items if k[0] != key[0]]:
+            for k in [k for k in self._items if k[0] < key[0]]:
                 self._bytes -= self._items.pop(k).size
             self._items[key] = entry
             self._bytes += entry.size
@@ -153,6 +164,8 @@ cache = AnswerCache()
 
 def _cacheable() -> bool:
     if request.method != "GET" or not current_app.config.get("RESPONSE_CACHE", True):
+        return False
+    if request.path.endswith(NOT_CACHEABLE_SUFFIXES):
         return False
     return any(request.path == p or request.path.startswith(p + "/") for p in CACHEABLE)
 
@@ -218,7 +231,7 @@ def _gzip_static(resp: Response) -> Response:
     resp.headers["Content-Length"] = str(len(hit[1]))
     if resp.headers.get("ETag"):
         resp.headers["ETag"] = resp.headers["ETag"].rstrip('"') + '-gz"'
-    return resp
+    return resp.make_conditional(request)  # send_file compared the plain ETag; compare the -gz one
 
 
 # ── precomputing ──────────────────────────────────────────────────────────────
@@ -257,7 +270,7 @@ def recent_paths() -> list[str]:
 
 def warm_now(app, paths=None) -> int:
     """Compute the given (default: recently asked for) answers into the cache. Returns how many."""
-    paths = list(paths if paths is not None else recent_paths())
+    paths = list(paths if paths is not None else (recent_paths() or STARTUP_PATHS))
     start, done = _generation[0], 0
     _warming.on = True
     try:
@@ -301,15 +314,9 @@ def init_app(app) -> None:
     app.config.setdefault("RESPONSE_CACHE", True)
 
     if not event.contains(db.session, "after_commit", _on_commit):
+        event.listen(db.session, "after_flush", _on_flush)
+        event.listen(db.session, "do_orm_execute", _on_execute)
         event.listen(db.session, "after_commit", _on_commit)
-
-    # Precompute in the process that serves pages: not in tests, not in CLI commands' throwaway
-    # apps (they never serve), and with the debug reloader only in the child that serves.
-    app.config.setdefault("PRECOMPUTE", True)
-    if (app.config["RESPONSE_CACHE"] and app.config["PRECOMPUTE"] and not app.testing
-            and not (app.debug and os.environ.get("WERKZEUG_RUN_MAIN") != "true")):
-        _warm["app"] = app
-        _schedule_warm(5.0, STARTUP_PATHS)
 
     @app.before_request
     def _serve_cached():
@@ -377,6 +384,26 @@ def init_app(app) -> None:
         return resp
 
 
-def _on_commit(_session):
-    bump()
-    _schedule_warm()
+def start_precompute(app) -> None:
+    """Keep answers ready in the background. Called only by what serves pages (wsgi.py, the
+    desktop tray), never by CLI commands, whose short-lived app would do the work for nothing."""
+    if app.config.get("RESPONSE_CACHE") and app.config.get("PRECOMPUTE", True) and not app.testing:
+        _warm["app"] = app
+        _schedule_warm(5.0, STARTUP_PATHS)
+
+
+# Only a commit that wrote something makes answers out of date: the price fetcher, for one,
+# commits on every run even when there was nothing new.
+def _on_flush(session, _ctx):
+    session.info["perf.wrote"] = True
+
+
+def _on_execute(state):
+    if state.is_insert or state.is_update or state.is_delete:  # bulk writes skip the flush
+        state.session.info["perf.wrote"] = True
+
+
+def _on_commit(session):
+    if session.info.pop("perf.wrote", False):
+        bump()
+        _schedule_warm()
