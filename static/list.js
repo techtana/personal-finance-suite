@@ -211,9 +211,10 @@ document.addEventListener('alpine:init', () => {
             setInterval(() => { if (document.visibilityState === 'visible') this.refreshAI(); }, 60000);
         },
         refreshAI() {
-            const status = API.get('/assistant/status').then(s => { this.ai = { ...s, loaded: true }; }).catch(() => { this.ai.loaded = true; });
-            const caps = API.get('/capabilities').then(c => { this.caps = { ...c, loaded: true }; }).catch(() => { this.caps.loaded = true; });
-            return Promise.all([status, caps]);
+            // One request: /capabilities carries the assistant's status too.
+            return API.get('/capabilities')
+                .then(c => { this.caps = { ...c, loaded: true }; this.ai = { ...(c.assistant || {}), loaded: true }; })
+                .catch(() => { this.caps.loaded = true; this.ai.loaded = true; });
         },
         // The latest /insights answer; fresh = true asks again (after the data changed).
         insights(fresh = false) {

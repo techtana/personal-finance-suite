@@ -30,12 +30,31 @@ function parseDate(isoString) {
 const CLIENT_ID = ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).slice(0, 36);
 const _rev = { first: null, by: {} };
 function _collection(endpoint) { return endpoint.split('?')[0].split('/')[1] || ''; }
-function _noteRev(method, endpoint, response) {
-    const raw = response.headers.get('X-Data-Rev');
-    if (method !== 'GET' || raw === null || raw === '' || !Number.isFinite(Number(raw))) return;
+function _noteRev(method, endpoint, response) { _noteRevValue(method, endpoint, response.headers.get('X-Data-Rev')); }
+function _noteRevValue(method, endpoint, raw) {
+    if (method !== 'GET' || raw === null || raw === undefined || raw === '' || !Number.isFinite(Number(raw))) return;
     if (_rev.first === null) _rev.first = Number(raw);
     _rev.by[_collection(endpoint)] = Number(raw);
 }
+
+// ── Answers built into the page ──────────────────────────────────────────────
+// The server puts each page's first answers in <script id="boot-data"> (pages/boot.py), so
+// loading a page is one request instead of one plus a round of API calls. Each answer is used
+// once, for the first GET of exactly that address; anything later goes to the server.
+let _boot = null;
+function _takeBoot(endpoint) {
+    if (_boot === null) {
+        const el = document.getElementById('boot-data');
+        try { _boot = el ? JSON.parse(el.textContent) : {}; } catch (e) { _boot = {}; }
+    }
+    const hit = _boot[endpoint];
+    if (hit) delete _boot[endpoint];
+    return hit;
+}
+// The device's UTC offset, so the server can build in answers for date ranges starting on
+// this device's today (they are left to the API until it knows).
+document.cookie = 'tzo=' + new Date().getTimezoneOffset() + '; path=/; max-age=31536000; samesite=lax'
+    + (location.protocol === 'https:' ? '; secure' : '');
 function apiHeaders(method, endpoint, hasBody) {
     const headers = hasBody ? { 'Content-Type': 'application/json' } : {};
     if (method === 'GET') return headers;
@@ -46,6 +65,10 @@ function apiHeaders(method, endpoint, hasBody) {
 }
 
 async function _request(method, endpoint, data) {
+    if (method === 'GET') {
+        const built = _takeBoot(endpoint);
+        if (built) { _noteRevValue(method, endpoint, built.rev); return built.body; }
+    }
     let response;
     try {
         response = await fetch(`/api${endpoint}`, {

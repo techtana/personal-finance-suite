@@ -44,12 +44,16 @@ def feature_states(app) -> list[dict]:
 
 @bp.route("/capabilities", methods=["GET"])
 def capabilities():
+    from api.assistant import assistant_status
+
     app = current_app._get_current_object()
     return jsonify({
         "features": feature_states(app),
         "endpoints": endpoints.describe(app.config),
         "home_runner": {"enabled": bool(app.config.get("AI_HOME_RUNNER")), **relay.info()},
         "identity": audit.identity(),
+        # The same as /assistant/status, so a page learns everything about AI in one request.
+        "assistant": assistant_status(),
     })
 
 

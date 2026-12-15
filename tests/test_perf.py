@@ -28,6 +28,8 @@ def app(tmp_path):
 def client(app):
     import perf
     perf.cache.clear()
+    with perf._recent_lock:
+        perf._recent.clear()  # other tests' pages ask for answers too
     return app.test_client()
 
 
