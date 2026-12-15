@@ -17,6 +17,11 @@ guest_attr() { # publish progress so deploy.sh can poll it
 trap 'guest_attr status "error: line $LINENO"; echo "bootstrap failed at line $LINENO" >&2' ERR
 log() { echo "[finance-bootstrap] $*"; }
 
+# One run at a time (a run by hand could meet a boot or a redeploy). Settings are read after
+# the lock, so a run that waited uses the newest ones.
+exec 9>/run/finance-bootstrap.lock
+flock 9
+
 PROJECT="$(md project/project-id)"
 TS_HOSTNAME="$(attr ts-hostname)";       TS_HOSTNAME="${TS_HOSTNAME:-finance}"
 SECRET_NAME="$(attr ts-authkey-secret)"; SECRET_NAME="${SECRET_NAME:-finance-ts-authkey}"
@@ -216,6 +221,73 @@ EOF
 systemctl daemon-reload
 systemctl enable --now finance-restore-drill.timer >/dev/null
 
+# ---------------------------------------------------------------- redeploy without a reboot
+# deploy.sh changes the deploy-id setting. This watcher notices within a second and runs the
+# startup scripts again (this script, as the new deploy wrote it), which pull the new image and
+# swap the container: a few seconds offline instead of a VM stop and start. The old container
+# keeps serving while the image downloads. Logs stay in `journalctl -u google-startup-scripts`.
+# deploy.sh only takes this path when the VM reports finance/watcher, set at the end below.
+WATCH_NEW="$(mktemp "$APP_DIR/watch-deploy.XXXXXX")"
+cat > "$WATCH_NEW" <<'EOF'
+#!/bin/bash
+# Started by finance-deploy-watch.service; written by the startup script.
+MD="http://metadata.google.internal/computeMetadata/v1/instance"
+get() { curl -fsS -H 'Metadata-Flavor: Google' "$MD/$1" 2>/dev/null; }
+etag() { curl -fsS -o /dev/null -D - -H 'Metadata-Flavor: Google' "$MD/attributes/deploy-id" 2>/dev/null \
+           | tr -d '\r' | awk 'tolower($1)=="etag:"{print $2}'; }
+last="$(etag)"
+while :; do
+  # Waits until deploy-id changes (or an hour passes, then asks again).
+  head="$(curl -sS -o /dev/null -D - -H 'Metadata-Flavor: Google' --max-time 3700 \
+          "$MD/attributes/deploy-id?wait_for_change=true&timeout_sec=3600&last_etag=${last:-NONE}" 2>/dev/null \
+          | tr -d '\r')"
+  now="$(awk 'tolower($1)=="etag:"{print $2}' <<<"$head")"
+  if [[ "$(awk 'NR==1{print $2}' <<<"$head")" != 200 || -z "$now" ]]; then sleep 30; continue; fi
+  [[ "$now" == "$last" ]] && continue
+  if [[ -z "$last" ]]; then last="$now"; continue; fi   # couldn't read it at start: just learn it
+  last="$now"
+  # Run until the deploy the VM reports is the one asked for: a run already going when the
+  # setting changed (a boot, say) read the old one, and systemd folds our start into it.
+  for _ in 1 2 3; do
+    echo "deploy-id is now $(get attributes/deploy-id): running the startup scripts"
+    systemctl start google-startup-scripts.service || echo "the startup scripts failed" >&2
+    [[ "$(get guest-attributes/finance/deploy-id)" == "$(get attributes/deploy-id)" ]] && break
+  done
+done
+EOF
+chmod 700 "$WATCH_NEW"
+# Replaced as a new file, never rewritten in place: bash reads a running script as it goes.
+WATCH_RESTART=0
+if cmp -s "$WATCH_NEW" "$APP_DIR/watch-deploy.sh"; then
+  rm -f "$WATCH_NEW"
+else
+  mv -f "$WATCH_NEW" "$APP_DIR/watch-deploy.sh"; WATCH_RESTART=1
+fi
+WATCH_UNIT='[Unit]
+Description=Redeploy the finance app when deploy.sh changes the deploy-id setting
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/finance/watch-deploy.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target'
+if [[ "$(cat /etc/systemd/system/finance-deploy-watch.service 2>/dev/null)" != "$WATCH_UNIT" ]]; then
+  echo "$WATCH_UNIT" > /etc/systemd/system/finance-deploy-watch.service
+  systemctl daemon-reload
+  systemctl enable finance-deploy-watch.service >/dev/null
+  WATCH_RESTART=1
+fi
+# --no-block: when this run was started by the watcher, the watcher is waiting on it.
+if [[ "$WATCH_RESTART" == 1 ]]; then
+  systemctl restart --no-block finance-deploy-watch.service
+else
+  systemctl start --no-block finance-deploy-watch.service
+fi
+
 # ---------------------------------------------------------------- health + HTTPS via Tailscale Serve
 for _ in $(seq 1 45); do
   curl -fsS http://127.0.0.1:8080/healthz 2>/dev/null | grep -q '"ok"' && break
@@ -228,5 +300,7 @@ curl -fsS http://127.0.0.1:8080/healthz | grep -q '"ok"'
 timeout 120 tailscale serve --bg --https=443 http://127.0.0.1:8080
 
 guest_attr url "$APP_URL"
+# Tells deploy.sh it can redeploy by changing deploy-id alone (see finance-deploy-watch above).
+if systemctl is-enabled --quiet finance-deploy-watch.service; then guest_attr watcher "1"; fi
 guest_attr status "ready"
 log "ready at $APP_URL"
