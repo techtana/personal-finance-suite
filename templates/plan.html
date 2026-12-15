@@ -510,11 +510,11 @@ function planPage() {
                 cfg.shares = c.total_shares ? (c.total_shares / 1000).toString() : '';
                 cfg.grant_date = c.grant_date || r.start_date;
                 cfg.price = c.price_at_grant ? (c.price_at_grant / 100).toFixed(2) : '';
-                cfg.withholding = c.withholding_rate ? (c.withholding_rate / 100).toFixed(2) : '22';
-                cfg.cliff_months = c.cliff_months || 12;
-                cfg.cliff_pct = c.cliff_percent ? (c.cliff_percent / 100).toFixed(4) : '25';
+                cfg.withholding = c.withholding_rate != null ? (c.withholding_rate / 100).toFixed(2) : '22';
+                cfg.cliff_months = c.cliff_months != null ? c.cliff_months : 12;
+                cfg.cliff_pct = c.cliff_percent != null ? (c.cliff_percent / 100).toFixed(4) : '25';
                 cfg.sub_freq = c.subsequent_frequency || 'monthly';
-                cfg.sub_pct = c.subsequent_percent ? (c.subsequent_percent / 100).toFixed(4) : '2.0833';
+                cfg.sub_pct = c.subsequent_percent != null ? (c.subsequent_percent / 100).toFixed(4) : '2.0833';
                 cfg.schedule_source = c.schedule_source || '';
                 cfg.document_vests = c.schedule_source === 'document' ? (r.schedule || []) : [];
             } else if (r.rule_type === 'espp') {
@@ -523,7 +523,7 @@ function planPage() {
                 cfg.contrib_mode = c.contribution_mode || 'percent';
                 cfg.contrib_value = c.contribution_value ? (c.contribution_value / 100).toFixed(2) : '';
                 cfg.base_salary = c.base_salary ? (c.base_salary / 100).toFixed(2) : '';
-                cfg.discount = c.discount_rate ? (c.discount_rate / 100).toFixed(2) : '15';
+                cfg.discount = c.discount_rate != null ? (c.discount_rate / 100).toFixed(2) : '15';
                 cfg.lookback = c.has_lookback !== false;
             }
             const espp_periods = r.rule_type === 'espp' ? (r.schedule || []).map(p => ({ start_date: p.start_date || '', end_date: p.end_date || '', amount_dollars: p.estimated_purchase_amount ? (p.estimated_purchase_amount / 100).toFixed(2) : '' })) : [];

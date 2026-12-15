@@ -94,7 +94,7 @@ This repository's GitHub issues has no open issues as of 2026-11-24. Known so fa
 
 - The cloud AI endpoint in `deploy/ai-endpoint/` has never been deployed.
 - Installing the web app on a real phone hasn't been tested. Neither have the desktop tray's menu items and its "run on this computer" mode.
-- The import review still loads every row on the server to count and match duplicates (PR #9).
+- The import review counts and pages rows from light column queries, but matching duplicates and bulk edits still load the batch's rows.
 - RSU grant notice import was tested on a made-up sample only (PR #8).
 - [QUICK_START.md](QUICK_START.md) and [BUILD_SUMMARY.md](BUILD_SUMMARY.md) describe the May 2026 version. They mention `flask db upgrade` and a seed endpoint, and neither exists any more. Use the manuals instead.
 - Possible code issues found while writing these docs, not yet confirmed or fixed, are listed under "Open questions" in [docs/knowledge/](docs/knowledge/README.md).
@@ -106,7 +106,6 @@ Running list. Newest first.
 - 2026-11-24: Confirm or fix the code issues found while writing the knowledge base.
 - 2026-11-24: Test the installable app on a real Android phone and iPhone.
 - 2026-11-24: Read more stock-plan documents: other grant-notice layouts, vest summaries, release confirmations, ESPP.
-- 2026-11-24: Keep the import review light on the server too, not only in the browser.
 - 2026-11-23: Deploy the optional cloud AI endpoint, if the home PC is off too often.
 - 2026-11-23: Per-person permissions, and a per-person check on Restore and Clear All Data.
 - 2026-11-23: Confirm the 2026 SALT cap against the IRS documents.

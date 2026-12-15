@@ -411,38 +411,58 @@ def select_rows(batch, *, filter: str = "all", q: str = "", target: str | None =
     if ids is not None:
         wanted = set(ids)
         return [r for r in batch.rows if r.id in wanted]
+    _check_filters(filter, target)
+    words = (q or "").lower().split()
+    return [r for r in batch.rows if _row_matches(r, filter, target, words)]
+
+
+def _light_rows(batch) -> list:
+    """Just the columns the filters and counts read, for every row of the batch, in file order.
+
+    Plain tuples, not ORM rows, so a big import isn't built into thousands of objects (with their
+    source cells) only to count them or to show one page.
+    """
+    m = _models()
+    R = m.ImportRow
+    return m.db.session.query(R.id, R.action, R.target, R.flags, R.category_source, R.description, R.note) \
+        .filter(R.batch_id == batch.id).order_by(R.position).all()
+
+
+def _check_filters(filter, target):
     if filter not in ROW_FILTERS:
         raise CommitError("filter must be one of " + ", ".join(ROW_FILTERS))
     if target is not None and target not in ROW_TARGETS:
         raise CommitError("target must be one of " + ", ".join(ROW_TARGETS))
-    words = (q or "").lower().split()
 
-    def matches(r):
-        if target is not None and r.target != target:
-            return False
-        if not _in_filter(r, filter):
-            return False
-        if words:
-            text = f"{r.description or ''} {r.note or ''}".lower()
-            return all(w in text for w in words)
-        return True
 
-    return [r for r in batch.rows if matches(r)]
+def _row_matches(r, filter, target, words) -> bool:
+    if target is not None and r.target != target:
+        return False
+    if not _in_filter(r, filter):
+        return False
+    if words:
+        text = f"{r.description or ''} {r.note or ''}".lower()
+        return all(w in text for w in words)
+    return True
 
 
 def rows_page(batch, *, filter="all", q="", target=None, offset=0, limit=50) -> dict:
-    rows = select_rows(batch, filter=filter, q=q, target=target)
+    _check_filters(filter, target)
+    words = (q or "").lower().split()
+    ids = [r.id for r in _light_rows(batch) if _row_matches(r, filter, target, words)]
     limit = max(1, min(int(limit), MAX_PAGE))
     offset = max(0, int(offset))
-    if offset >= len(rows) and rows:
-        offset = ((len(rows) - 1) // limit) * limit  # rows left this filter after an edit: show the last page
-    return {"rows": [row_dict(r) for r in rows[offset:offset + limit]], "total": len(rows), "offset": offset,
-            "limit": limit}
+    if offset >= len(ids) and ids:
+        offset = ((len(ids) - 1) // limit) * limit  # rows left this filter after an edit: show the last page
+    page = ids[offset:offset + limit]
+    m = _models()
+    by_id = {r.id: r for r in m.ImportRow.query.filter(m.ImportRow.id.in_(page))} if page else {}
+    return {"rows": [row_dict(by_id[i]) for i in page], "total": len(ids), "offset": offset, "limit": limit}
 
 
-def row_counts(batch) -> dict:
+def row_counts(batch, rows=None) -> dict:
     """How many rows each filter and section holds, so the screen can show totals without holding the rows."""
-    rows = batch.rows
+    rows = _light_rows(batch) if rows is None else rows
     return {
         "filters": {k: sum(1 for r in rows if _in_filter(r, k)) for k in ROW_FILTERS},
         "targets": {t: sum(1 for r in rows if r.target == t) for t in ROW_TARGETS},
@@ -669,8 +689,8 @@ def row_dict(r) -> dict:
     }
 
 
-def batch_summary(b) -> dict:
-    rows = b.rows
+def batch_summary(b, rows=None) -> dict:
+    rows = _light_rows(b) if rows is None else rows
     return {
         "id": b.id, "filename": b.filename, "file_kind": b.file_kind, "doc_type": b.doc_type, "status": b.status,
         "stage": b.stage, "account_id": b.account_id, "created_at": b.created_at, "committed_at": b.committed_at,
@@ -687,14 +707,15 @@ def batch_summary(b) -> dict:
 def batch_detail(b, with_rows: bool = True) -> dict:
     """One import in full. with_rows=False leaves the rows out; the review screen pages them with rows_page."""
     m = _models()
-    out = batch_summary(b)
+    light = _light_rows(b)
+    out = batch_summary(b, light)
     mapping = dict(b.mapping or {})
     extracted = {k: v for k, v in (b.extracted or {}).items() if k != "category_cache"}
     if with_rows:
         out["rows"] = [row_dict(r) for r in b.rows]
     out.update({
         "mapping": mapping, "extracted": extracted, "warnings": b.warnings or [], "ai_usage": b.ai_usage or {},
-        "created": b.created, "row_counts": row_counts(b),
+        "created": b.created, "row_counts": row_counts(b, light),
         "categories": [{"slug": k, **v} for k, v in sorted(allowed_categories(m.Category.query.all()).items(),
                                                             key=lambda kv: kv[1]["label"].lower())],
         "has_file": bool(b.stored_path and os.path.exists(b.stored_path)),
