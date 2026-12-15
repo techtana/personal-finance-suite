@@ -113,6 +113,7 @@ after every endpoint you own. Its key goes in `extra.env` as its own variable, n
 | The address doesn't load, but `finance` is listed | Is this device connected to Tailscale? The first request can take a few seconds while the certificate is issued |
 | "This Tailscale account isn't allowed" | `ALLOWED_LOGINS` doesn't include that login. Re-run the deploy with the right list, or with `ALLOWED_LOGINS=` to remove the list (break-glass: the deploy uses gcloud, not the tailnet) |
 | Backups fail with a permission error | The bucket's IAM should give the VM account `objectCreator` and `objectViewer`, nothing more |
+| A deploy ended with the VM stopped and the app offline | The VM wouldn't start (often Google running short of that machine type in the zone). Start it by hand; it boots the new image on its own: `gcloud compute instances start finance --zone us-central1-a --project <PROJECT_ID>` |
 | A save is refused, asking to reload | Another device changed that entry first. Reload and repeat the change |
 | AI features are missing | Settings → This device says why for each one |
 
