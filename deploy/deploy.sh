@@ -58,6 +58,9 @@ wait_vm() {
     sleep 5; waited=$((waited + 5))
   done
 }
+# guest KEY: what the VM's startup script reported under finance/KEY ("" if nothing yet).
+guest() { short gcloud compute instances get-guest-attributes "$NAME" --zone "$ZONE" \
+            --query-path "finance/$1" --format 'value(value)' 2>/dev/null | tr -d '\r' || true; }
 
 [[ -s static/build/tailwind.css ]] || {
   echo "static/build/tailwind.css is missing. Run: python scripts/build_css.py" >&2; exit 1; }
@@ -184,38 +187,60 @@ if [[ "$VM_EXISTS" == 0 ]]; then
     --metadata-from-file startup-script=deploy/startup.sh \
     --deletion-protection
 else
-  say "VM exists: updating its settings, then restarting it on the new image (about 2 minutes offline)"
+  # A VM that runs the deploy watcher (finance-deploy-watch, set up by startup.sh) swaps in the
+  # new image by itself when deploy-id changes: seconds offline, and no VM stop and start.
+  # Older VMs, and stopped ones, get a clean stop and start instead.
+  IN_PLACE=0
+  [[ "$(vm_status)" == RUNNING && "$(guest watcher)" == 1 ]] && IN_PLACE=1
+  if [[ "$IN_PLACE" == 1 ]]; then
+    say "VM exists: updating its settings; it swaps in the new image itself (a few seconds offline)"
+  else
+    say "VM exists: updating its settings, then restarting it on the new image (about 3 minutes offline)"
+  fi
   gcloud compute instances add-metadata "$NAME" --zone "$ZONE" \
     --metadata-from-file startup-script=deploy/startup.sh --metadata "$METADATA"
-  # A clean shutdown and boot, not SSH: no SSH key is created on your account, and the startup
-  # script (which runs on every boot) pulls the new image. The data disk is untouched.
-  # Each step is sent without waiting (--async), then the VM's status is polled: gcloud's own
-  # wait can hang until it times out after the stop has finished, which used to end the script
-  # with the VM stopped and the app offline.
-  START_BY_HAND="gcloud compute instances start $NAME --zone $ZONE --project $PROJECT_ID"
-  echo "  stopping (a clean shutdown; usually under 3 minutes)"
-  short gcloud compute instances stop "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
-  if ! wait_vm TERMINATED 600; then
-    echo "The VM did not stop within 10 minutes (it reports: $(vm_status)). Nothing was lost; run" >&2
-    echo "this script again, or check the VM in the Cloud Console." >&2
-    exit 1
+  if [[ "$IN_PLACE" == 1 ]]; then
+    picked_up=0
+    for _ in $(seq 1 18); do   # the watcher reacts within seconds; give it 3 minutes
+      [[ "$(guest deploy-id)" == "$DEPLOY_ID" ]] && { picked_up=1; break; }
+      sleep 10
+    done
+    if [[ "$picked_up" != 1 ]]; then
+      echo "  the VM did not pick up the new version by itself; restarting it instead"
+      IN_PLACE=0
+    fi
   fi
-  echo "  starting on the new image"
-  started=0
-  for attempt in 1 2 3; do
-    short gcloud compute instances start "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
-    if wait_vm RUNNING 180; then started=1; break; fi
-    echo "  the VM has not started yet (attempt $attempt of 3); asking again"
-  done
-  if [[ "$started" != 1 ]]; then
-    echo "The VM is STOPPED and the app is offline: it would not start (Google may be short of" >&2
-    echo "$MACHINE_TYPE machines in $ZONE). Start it by hand; it boots the new image by itself:" >&2
-    echo "  $START_BY_HAND" >&2
-    exit 1
+  if [[ "$IN_PLACE" != 1 ]]; then
+    # A clean shutdown and boot, not SSH: no SSH key is created on your account, and the startup
+    # script (which runs on every boot) pulls the new image. The data disk is untouched.
+    # Each step is sent without waiting (--async), then the VM's status is polled: gcloud's own
+    # wait can hang until it times out after the stop has finished, which used to end the script
+    # with the VM stopped and the app offline.
+    START_BY_HAND="gcloud compute instances start $NAME --zone $ZONE --project $PROJECT_ID"
+    echo "  stopping (a clean shutdown; usually under 3 minutes)"
+    short gcloud compute instances stop "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
+    if ! wait_vm TERMINATED 600; then
+      echo "The VM did not stop within 10 minutes (it reports: $(vm_status)). Nothing was lost; run" >&2
+      echo "this script again, or check the VM in the Cloud Console." >&2
+      exit 1
+    fi
+    echo "  starting on the new image"
+    started=0
+    for attempt in 1 2 3; do
+      short gcloud compute instances start "$NAME" --zone "$ZONE" --async >/dev/null 2>&1 || true
+      if wait_vm RUNNING 180; then started=1; break; fi
+      echo "  the VM has not started yet (attempt $attempt of 3); asking again"
+    done
+    if [[ "$started" != 1 ]]; then
+      echo "The VM is STOPPED and the app is offline: it would not start (Google may be short of" >&2
+      echo "$MACHINE_TYPE machines in $ZONE). Start it by hand; it boots the new image by itself:" >&2
+      echo "  $START_BY_HAND" >&2
+      exit 1
+    fi
   fi
 fi
 
-say "Waiting for the server to come up (first boot takes 3-6 minutes, a restart about 2)"
+say "Waiting for the server to come up (first boot takes 3-6 minutes, a restart about 2, an in-place update about 1)"
 status=""
 for _ in $(seq 1 90); do
   booted="$(gcloud compute instances get-guest-attributes "$NAME" --zone "$ZONE" \

@@ -43,9 +43,12 @@ first run.
   `ALLOWED_LOGINS="$(tailscale status --json | python -c "import json,sys; s=json.load(sys.stdin); print(s['User'][str(s['Self']['UserID'])]['LoginName'])")"`
 - To share the Logseq server's network and NAT in the same project, add
   `NET=logseq-net SUBNET=logseq-subnet ROUTER=logseq-router NAT=logseq-nat`.
-- Run the same command again to ship a new version: it rebuilds the image, then stops and
-  starts the VM so it boots on the new image. The app is offline for about two minutes; the data
-  disk is not touched. No Tailscale key and no SSH are needed the second time.
+- Run the same command again to ship a new version: it rebuilds the image and changes the VM's
+  `deploy-id` setting. A small service on the VM (`finance-deploy-watch`) notices, pulls the new
+  image while the old one keeps serving, and swaps the container: a few seconds offline, and the
+  data disk is not touched. A VM from before that service, a stopped VM, or one that doesn't
+  pick the change up within 3 minutes is stopped and started instead (about 3 minutes offline),
+  which also installs the service. No Tailscale key and no SSH are needed the second time.
 
 ## After the first deploy
 
@@ -124,7 +127,8 @@ gcloud compute ssh finance --zone us-central1-a --tunnel-through-iap
 ```
 
 - App logs: `sudo docker logs finance --tail 100`
-- Bootstrap log: `sudo journalctl -u google-startup-scripts -n 200`
+- Bootstrap log (boots and in-place updates alike): `sudo journalctl -u google-startup-scripts -n 200`
+- Deploy watcher: `sudo journalctl -u finance-deploy-watch -n 50`
 - Restart the app on the current image: `sudo /opt/finance/update.sh`
 
 **If Tailscale itself is down** you still have your data: the newest backup is in the bucket
