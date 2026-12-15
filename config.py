@@ -83,6 +83,9 @@ class Config:
     IMPORT_SYNC = False  # process uploads inside the request (tests) instead of on the worker thread
     MAX_CONTENT_LENGTH = 100 * 1024 * 1024
 
+    # Keep the costliest computed answers until the data changes (perf.py).
+    RESPONSE_CACHE = os.environ.get("RESPONSE_CACHE", "1") == "1"
+
 
 class DevelopmentConfig(Config):
     """Development configuration."""
@@ -117,6 +120,7 @@ class TestingConfig(Config):
     TRUST_TAILSCALE_HEADERS = False
     ALLOWED_LOGINS = []
     BACKUP_PRUNE = "app"
+    RESPONSE_CACHE = False  # tests write straight to the session; perf tests turn it on
 
 
 def get_config():

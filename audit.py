@@ -180,6 +180,8 @@ def init_app(app) -> None:
         allowed = app.config.get("ALLOWED_LOGINS") or []
         if not allowed or not app.config.get("TRUST_TAILSCALE_HEADERS") or request.path == "/healthz":
             return None
+        if request.environ.get("finance.internal"):  # the app precomputing its own answers (perf.py)
+            return None
         if identity()["login"] not in allowed:
             return jsonify({"error": "This Tailscale account isn't allowed to open this app."}), 403
         return None

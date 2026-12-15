@@ -287,6 +287,8 @@ def restore_backup(name):
         # Keep the current backup setup rather than the one stored in the restore point.
         _settings_row().backup_config = keep_cfg
         db.session.commit()
+        import perf
+        perf.bump()  # the whole database was replaced underneath the session: nothing cached holds
         return safety
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
