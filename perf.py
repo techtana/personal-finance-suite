@@ -44,7 +44,8 @@ YEAR = 365 * 24 * 3600
 # GET answers that are computed from the whole database and are safe to share between
 # requests: they depend only on the data, the address and the date.
 CACHEABLE = ("/api/balances", "/api/insights", "/api/position", "/api/projection", "/api/net-worth/history",
-             "/api/plan-vs-actual", "/api/then-vs-now", "/api/taxes/summary", "/api/changes", "/api/prices")
+             "/api/plan-vs-actual", "/api/then-vs-now", "/api/taxes/summary", "/api/changes", "/api/prices",
+             "/api/independence", "/api/analyses")
 # ...except these, which report state kept in memory (the price fetcher's last run), not data.
 NOT_CACHEABLE_SUFFIXES = ("/status", "/holdings")
 MAX_ENTRIES = 64
@@ -243,7 +244,8 @@ def _gzip_static(resp: Response) -> Response:
 WARM_DELAY = 1.5          # seconds of quiet after the last change
 WARM_PATHS = 24           # how many recently asked-for answers are kept ready
 # Asked for by every page or by Overview with no date in the address; ready from startup.
-STARTUP_PATHS = ("/api/insights?", "/api/balances?", "/api/position?", "/api/net-worth/history?months=12")
+STARTUP_PATHS = ("/api/insights?", "/api/balances?", "/api/position?", "/api/net-worth/history?months=12",
+                 "/api/analyses?")
 INTERNAL = "finance.internal"  # a WSGI environ key: set by the app itself, never by a browser
 FOR_PAGE = "finance.for_page"  # ...when building a page's first answers into it (pages/boot.py)
 

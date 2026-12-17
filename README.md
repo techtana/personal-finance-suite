@@ -81,6 +81,7 @@ Day-to-day use: [docs/manuals/user-guide.md](docs/manuals/user-guide.md). Proble
 
 - No automatic bank or brokerage data. You type values in or import exported files.
 - Tax estimates: 2026 tables only (other years reuse them), a flat state rate, no credits, AMT or phase-outs, no filing.
+- The Independence page (what it takes to live on your savings) uses US tax rules and assumes the same return every year in its chart; it is listed in the menu only when your data suggests it fits (Settings changes that).
 - The forecast has no investment growth, inflation or loan principal/interest split.
 - No share-price feed; Then vs. Now uses prices you enter.
 - Import doesn't convert currencies, and doesn't read HEIC photos or old `.xls` files.

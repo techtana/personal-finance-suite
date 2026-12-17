@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "_icons.html" as ic %}
+
+{% block chart_js %}<script src="{{ asset('vendor/chart.umd.min.js') }}" defer></script>{% endblock %}
+{% macro tile(label, icon, value, sub) %}
+<div class="card view kpi">
+    <div class="kpi-top"><p class="kpi-label">{{ label }}</p><span class="kpi-icon">{{ ic.icon(icon) }}</span></div>
+    <p class="kpi-value" x-text="{{ value }}"></p>
+    <p class="kpi-sub" x-text="{{ sub }}"></p>
+</div>
+{% endmacro %}
+{% macro number(key, label, hint="", unit="", step="1", min="0", max="") %}
+<div>
+    <label class="field-label" for="fi-{{ key }}">{{ label }}{% if unit %} ({{ unit }}){% endif %}</label>
+    <input id="fi-{{ key }}" class="field" type="number" inputmode="decimal" min="{{ min }}"{% if max %} max="{{ max }}"{% endif %} step="{{ step }}" x-model="form.{{ key }}" @input.debounce.500ms="recalculate()">
+    <p class="field-hint" x-show="d.sources.{{ key }}" x-text="'From ' + d.sources.{{ key }} + '.'"></p>
+    {% if hint %}<p class="field-hint">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% macro choice(key, label, options, hint="") %}
+<div>
+    <label class="field-label" for="fi-{{ key }}">{{ label }}</label>
+    <select id="fi-{{ key }}" class="field" x-model="form.{{ key }}" @change="recalculate()">
+        {% for value, text in options %}<option value="{{ value }}">{{ text }}</option>{% endfor %}
+    </select>
+    <p class="field-hint" x-show="d.sources.{{ key }}" x-text="'From ' + d.sources.{{ key }} + '.'"></p>
+    {% if hint %}<p class="field-hint">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div x-data="independencePage()" class="space-y-6" x-cloak>
+    <div x-show="loading" class="text-center py-12 text-gray-500 text-sm">Working out your target…</div>
+    <div x-show="error" class="bg-red-50 border border-red-200 rounded-xl p-4 text-red-700 text-sm" role="alert" x-text="error"></div>
+
+    <template x-if="d">
+        <div class="space-y-6">
+
+            <div x-show="!d.shown" class="card p-4 flex flex-wrap items-center justify-between gap-3">
+                <p class="text-sm text-gray-600" x-text="d.show === 'off' ? 'You chose to hide this page from the menu.' : 'This page isn’t in your menu because ' + d.auto.reason + '. You can use it all the same.'"></p>
+                <button type="button" class="btn btn-soft btn-sm" @click="showInMenu()">Show in the menu</button>
+            </div>
+
+            <!-- Headline -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-live="polite">
+                {{ tile("Target", "independence", "ok ? fmtWhole(r.required_principal) : 'Out of reach'",
+                        "ok ? (d.target_then ? fmtWhole(d.target_then) + ' in the prices of ' + d.years_until + ' years from now' : 'in today’s dollars') : 'at this yield'") }}
+                {{ tile("You have", "net-worth", "fmtWhole(d.savings)",
+                        "(d.progress === null ? '' : (d.progress * 100).toFixed(d.progress < 0.1 ? 1 : 0) + '% of the target, ') + 'without home or car'") }}
+                {{ tile("To live on", "cash", "fmtWhole(r.year_1_net_spending)", "'a year after tax, ' + fmtWhole(r.year_1_net_spending / 12) + ' a month'") }}
+                {{ tile("Tax, first year", "taxes", "ok ? fmtWhole(r.estimated_year_1_tax) : '–'",
+                        "ok ? 'on ' + fmtWhole(r.year_1_gross_withdrawal) + ' before tax' : ''") }}
+            </div>
+
+            <template x-if="d.warnings.length">
+                <div class="card guidance p-5">
+                    <div class="section-head"><h3>Worth knowing</h3><span class="role-chip guidance">Guidance</span></div>
+                    <ul class="space-y-2 text-sm text-gray-700 list-disc pl-5">
+                        <template x-for="w in d.warnings" :key="w"><li x-text="w"></li></template>
+                    </ul>
+                </div>
+            </template>
+
+            <!-- Inputs -->
+            <div class="card manage p-5">
+                {% call ui.section("Your assumptions", "manage", "The answer updates as you type. Nothing is kept until you save.") %}
+                <button type="button" class="btn btn-ghost btn-sm" @click="reset()" x-show="Object.keys(d.saved).length || dirty">Start over</button>
+                <button type="button" class="btn btn-primary btn-sm" @click="save()" :disabled="!dirty || busy">Save</button>
+                {% endcall %}
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {{ number("base_self_spending", "Yearly spending after tax", "For you, or you and your partner. Leave out children and parents you support.", "$", "100", "1000") }}
+                    {{ choice("account_type", "Where most savings will be", [("roth", "Roth (tax-free)"), ("traditional", "401(k) or IRA, pre-tax"), ("taxable_brokerage", "Regular brokerage or bank")]) }}
+                    {{ choice("horizon_type", "How long it must last", [("perpetual", "Indefinitely (draw 3.5% a year)"), ("30_year", "30 years (draw 4% a year)")]) }}
+                </div>
+
+                <details class="mt-5 border-t pt-5" :open="familyOpen">
+                    <summary class="text-sm font-semibold text-gray-900 cursor-pointer">Children and parents you support</summary>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+                        {{ number("num_children", "Children", max="12") }}
+                        {{ number("num_adult_dependents", "Parents or other adults", max="8") }}
+                        {{ choice("dependent_horizon_mode", "Support them", [("perpetual", "Indefinitely (most cautious)"), ("finite", "For a limited time")]) }}
+                        <div x-show="form.num_children > 0">
+                            <label class="field-label" for="fi-ages">Children's ages when withdrawals start</label>
+                            <input id="fi-ages" class="field" type="text" placeholder="For example 4, 7" x-model="form.children_ages" @input.debounce.500ms="recalculate()">
+                            <p class="field-hint">Supported through age 22. Blank counts as newborn.</p>
+                        </div>
+                        <div x-show="form.num_adult_dependents > 0 && form.dependent_horizon_mode === 'finite'">
+                            {{ number("adult_support_years", "Years of support for adults", min="1", max="50") }}
+                        </div>
+                        {{ choice("care_tier", "Level of care", [("baseline", "Essentials"), ("upper_middle", "Upper-middle")], "Essentials: public school, part-time home care. Upper-middle: private school or full college fund, full-time care.") }}
+                        <div>
+                            <label class="field-label" for="fi-region">Region</label>
+                            <select id="fi-region" class="field" x-model="form.region_preset" @change="form.col_multiplier = ''; recalculate()">
+                                <template x-for="g in d.regions" :key="g.key"><option :value="g.key" :selected="g.key === form.region_preset" x-text="g.label + ' (×' + g.multiplier.toFixed(2) + ')'"></option></template>
+                            </select>
+                            <p class="field-hint" x-text="(d.regions.find(g => g.key === form.region_preset) || {}).examples"></p>
+                        </div>
+                        {{ number("custom_child_cost", "Your own cost per child", "Blank uses the level of care. Before the region multiplier.", "$ a year", "100") }}
+                        {{ number("custom_parent_cost", "Your own cost per adult", "Blank uses the level of care. Before the region multiplier.", "$ a year", "100") }}
+                    </div>
+                    <p class="field-hint mt-3">First estimates for children and parents are on the cautious side: they use high-cost US metro prices (×1.00). Pick another region, or a lower multiplier below, for average or low-cost areas.</p>
+                </details>
+
+                <details class="mt-4 border-t pt-5">
+                    <summary class="text-sm font-semibold text-gray-900 cursor-pointer">Returns, inflation and tax</summary>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+                        {{ choice("asset_class", "Savings are", [("market", "Invested (stocks, balanced funds)"), ("cash", "Cash (savings account, fixed yield)")]) }}
+                        {{ number("nominal_return", "Yearly return or yield", "Blank uses 8% for invested money, 4.5% for cash.", "%", "0.1", max="20") }}
+                        {{ number("inflation_rate", "Inflation", unit="%", step="0.1", max="15") }}
+                        {{ number("care_inflation_premium", "Extra inflation for care and education", unit="%", step="0.1", max="10") }}
+                        {{ number("col_multiplier", "Regional cost multiplier", "Blank uses the region.", step="0.05", min="0.1", max="3") }}
+                        {{ choice("filing_status", "Filing status", [("single", "Single"), ("mfj", "Married filing jointly"), ("hoh", "Head of household")]) }}
+                        {{ number("state_rate", "State income tax rate", unit="%", step="0.1", max="15") }}
+                        {{ number("target_retirement_age", "Age when withdrawals start", min="18", max="100") }}
+                        <div x-show="form.account_type === 'taxable_brokerage' && form.asset_class === 'market'">
+                            {{ number("cost_basis_ratio", "Share of a sale that is money you put in", "The rest is gain, and taxed.", "%", "5", max="100") }}
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <template x-if="ok">
+                <div class="grid grid-cols-1 xl:grid-cols-5 gap-4">
+                    <div class="xl:col-span-3 card view p-5">
+                        {{ ui.section("If you started at the target", "view", "Savings left at the end of each year, in today's dollars, if the return were the same every year.") }}
+                        <div class="chart-box tall"><canvas id="fiChart" role="img" aria-label="Savings left each year, in today's dollars"></canvas></div>
+                    </div>
+                    <div class="xl:col-span-2 card view p-5">
+                        {{ ui.section("By kind of account", "view", "The same spending, with different tax on the way out.") }}
+                        <dl class="divide-y text-sm">
+                            <template x-for="a in accountRows" :key="a.key">
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-gray-600" :class="a.key === d.inputs.account_type && 'font-semibold text-gray-900'" x-text="a.label"></dt>
+                                    <dd class="num font-semibold text-gray-900" x-text="a.value === null ? 'out of reach' : fmtWhole(a.value)"></dd>
+                                </div>
+                            </template>
+                        </dl>
+                        <p class="text-sm text-gray-600 mt-4" x-show="r.at_expected_return !== null && r.at_expected_return < r.required_principal"
+                           x-text="'If returns were exactly ' + (d.inputs.nominal_return * 100).toFixed(1) + '% every year, ' + fmtWhole(r.at_expected_return) + ' would be enough. The target is higher because they never are.'"></p>
+                        <h4 class="text-sm font-semibold text-gray-900 mt-5 mb-2">What this assumes</h4>
+                        <ul class="space-y-1 text-xs text-gray-600 list-disc pl-4">
+                            <template x-for="b in d.basis" :key="b"><li x-text="b"></li></template>
+                        </ul>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Starting points -->
+            <div class="card view p-5">
+                {{ ui.section("Starting points by household", "view", "Your spending, region and tax settings, with everyone supported indefinitely. Pick one to fill in the form.") }}
+                <div class="overflow-x-auto">
+                    <table class="data w-full">
+                        <thead>
+                            <tr><th scope="col">Household</th>
+                                {% for name in ("Essentials", "Upper-middle") %}<th scope="col" class="num">{{ name }}, a year</th><th scope="col" class="num">Roth</th><th scope="col" class="num">Pre-tax</th>{% endfor %}</tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="h in d.households" :key="h.label">
+                                <tr>
+                                    <td data-label="Household"><button type="button" class="text-blue-600 hover:underline" @click="useHousehold(h)" x-text="h.label" :aria-label="'Use ' + h.label"></button></td>
+                                    {% for tier, name in (("baseline", "Essentials"), ("upper_middle", "Upper-middle")) %}
+                                    <td class="num" data-label="{{ name }}, a year" x-text="fmtWhole(h.tiers.{{ tier }}.net)"></td>
+                                    {% for a, label in (("roth", "Roth"), ("traditional", "pre-tax")) %}
+                                    <td class="num" data-label="{{ name }}, {{ label }}" x-text="h.tiers.{{ tier }}.{{ a }} === null ? '–' : fmtWhole(h.tiers.{{ tier }}.{{ a }})"></td>
+                                    {% endfor %}{% endfor %}
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+<script>
+let fiChart = null;   // outside Alpine: a Chart inside a reactive object recurses
+const FI_MONEY = ['base_self_spending', 'custom_child_cost', 'custom_parent_cost'];
+const FI_PERCENT = ['nominal_return', 'inflation_rate', 'care_inflation_premium', 'cost_basis_ratio', 'state_rate'];
+const FI_ACCOUNTS = { roth: 'Roth', taxable_brokerage: 'Regular brokerage or bank', traditional: '401(k) or IRA, pre-tax' };
+
+function independencePage() {
+    return {
+        d: null, form: {}, start: {}, loading: true, error: '', busy: false, familyOpen: false, asked: 0,
+
+        get r() { return this.d.result; },
+        get ok() { return this.r.status === 'ok'; },
+        get dirty() { return JSON.stringify(this.form) !== JSON.stringify(this.start); },
+        get accountRows() { return Object.entries(FI_ACCOUNTS).map(([key, label]) => ({ key, label, value: this.d.accounts[key] })); },
+
+        async init() {
+            try { this.take(await API.get('/independence')); }
+            catch (e) { this.error = 'The target could not be worked out: ' + e.message; }
+            this.loading = false;
+        },
+        // A fresh answer from the saved inputs: fill in the form too.
+        take(d) {
+            const f = {};
+            for (const [k, v] of Object.entries(d.inputs)) {
+                f[k] = v === null ? '' : FI_MONEY.includes(k) ? String(v / 100)
+                    : FI_PERCENT.includes(k) ? String(+(v * 100).toFixed(4)) : k === 'children_ages' ? v.join(', ') : String(v);
+            }
+            // These are worked out from another field: show a value only if it was typed in.
+            for (const k of ['nominal_return', 'col_multiplier', 'children_ages']) if (!(k in d.saved)) f[k] = '';
+            this.form = f; this.start = { ...f };
+            this.familyOpen = d.family || d.inputs.num_children + d.inputs.num_adult_dependents > 0;
+            this.d = d;
+            this.draw();
+        },
+        // Only what differs from the suggestions is sent, so untouched fields keep following the user's records.
+        inputs() {
+            const out = {};
+            for (const [k, raw] of Object.entries(this.form)) {
+                if (!(k in this.d.saved) && raw === this.start[k]) continue;
+                const v = String(raw ?? '').trim();
+                if (v === '') continue;
+                out[k] = FI_MONEY.includes(k) ? Math.round(parseFloat(v) * 100) : FI_PERCENT.includes(k) ? parseFloat(v) / 100
+                    : k === 'children_ages' ? v.split(/[\s,]+/).filter(Boolean) : v;
+            }
+            return out;
+        },
+        async recalculate() {
+            const ask = ++this.asked;
+            try {
+                const d = await API.post('/independence/calculate', { inputs: this.inputs() });
+                if (ask !== this.asked) return;   // a newer question is on its way
+                this.d = d; this.error = ''; this.draw();
+            } catch (e) { if (ask === this.asked) this.error = e.message; }
+        },
+        useHousehold(h) {
+            this.form.num_children = String(h.num_children);
+            this.form.num_adult_dependents = String(h.num_adult_dependents);
+            this.form.children_ages = '';
+            this.form.dependent_horizon_mode = 'perpetual';
+            this.familyOpen = h.num_children + h.num_adult_dependents > 0;
+            this.recalculate();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+        async store(body, message) {
+            this.busy = true;
+            try {
+                await API.patch('/independence/profile', body);
+                this.asked++;   // drop any what-if still on its way
+                this.take(await API.get('/independence'));
+                this.error = '';
+                showAlert(message, 'success');
+            } catch (e) { showAlert(e.message, 'error'); }
+            this.busy = false;
+        },
+        save() { return this.store({ inputs: this.inputs() }, 'Assumptions saved'); },
+        reset() { return this.store({ inputs: {} }, 'Back to the suggested values'); },
+        async showInMenu() {
+            try { await API.patch('/independence/profile', { show: 'on' }); location.reload(); }
+            catch (e) { showAlert(e.message, 'error'); }
+        },
+        async draw() {
+            await this.$nextTick();
+            if (fiChart) { fiChart.destroy(); fiChart = null; }
+            const canvas = document.getElementById('fiChart');
+            if (!canvas || !this.ok) return;
+            const rows = this.r.projection, target = this.r.required_principal / 100;
+            fiChart = new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: { labels: ['Start', ...rows.map(p => 'Year ' + p.year)], datasets: [
+                    { label: 'Savings left', data: [target, ...rows.map(p => p.real_balance / 100)],
+                      borderColor: CHART.series[0], backgroundColor: 'rgba(42, 120, 214, .10)', fill: true },
+                    { label: 'Target', data: Array(rows.length + 1).fill(target), borderColor: CHART.neutral, borderDash: [2, 3], borderWidth: 1.5 } ] },
+                options: { plugins: { tooltip: { callbacks: { label: chartTooltipMoney } } },
+                    scales: { y: { beginAtZero: true, ticks: { callback: chartMoneyTick } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 7, maxRotation: 0 } } } },
+            });
+        },
+    };
+}
+</script>
+{% endblock %}
