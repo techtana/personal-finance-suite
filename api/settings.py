@@ -128,7 +128,7 @@ LEGACY_TABLES = [
     ("account_snapshots", AccountSnapshot),
 ]
 SETTINGS_KEYS = ("currency", "locale", "fiscal_year_start_month", "default_withholding_rate",
-                 "divergence_thresholds", "tax_profile")
+                 "divergence_thresholds", "tax_profile", "independence")
 
 
 def _row(obj) -> dict:

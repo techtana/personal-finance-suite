@@ -93,6 +93,10 @@ TAX_YEARS = {
         "capital_loss_limit": 3_000 * D,
         "student_loan_interest_limit": 2_500 * D,
         "medical_floor_rate": 0.075,
+        # Credits for dependents (used by engine/independence.py; the Taxes page has no credits)
+        "child_tax_credit": 2_200 * D,
+        "other_dependent_credit": 500 * D,
+        "dependent_credit_phase_start": {"single": 200_000 * D, "mfj": 400_000 * D, "hoh": 200_000 * D},
     },
 }
 

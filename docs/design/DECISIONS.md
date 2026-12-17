@@ -4,6 +4,12 @@ A running log, newest first. Each entry gives the date, the decision, why, what 
 
 Plans are in [plans/](plans/), indexed in [README.md](README.md).
 
+## 2026-12-17
+
+- **An optional analysis is available to everyone but listed in the menu only when the user's data suggests it fits; a setting (automatic, always, never) wins.** Independence is listed for US dollar users with retirement or investment savings and at least three months of spending within reach. Why: a seven-figure target is noise to someone building a first cushion, and its tax is wrong outside the US. Source: `engine/independence.py` (`relevance`), `api/independence.py`.
+- **The independence target never uses the expected return, also when support for children or parents ends.** Their years are discounted at the 3.5% / 4% withdrawal rate. Rejected: the v3 specification's section 4D simulation at the expected return; it breaks the specification's own rule (section 7) by allowing first-year draws well above 3.5%. That smaller figure is shown next to the target. Source: `engine/independence.py`.
+- **State tax on withdrawals is the tax profile's flat rate, not state brackets.** Why: the same rate as the Taxes page, and no fifty tables to keep current. Source: `engine/independence.py`.
+
 ## 2026-12-08
 
 - **A brokerage account is its cash plus its shares at market price.** The cash part follows the balance rule unchanged; trades carry a symbol and a signed share count on the imported entry itself (no separate holdings table), so undo, duplicate checks and re-reads work as for any entry. Cost basis is first in, first out; splits keep cost and purchase dates; shares with no known cost leave their gain out rather than guess it. Rejected: a separate trades table, average cost. Why: a Robinhood import showed buys as money lost and the account as $0. Source: `engine/holdings.py`, `importer/brokerage.py`.

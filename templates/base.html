@@ -6,7 +6,9 @@
 {% set nav = [
     ("Your picture", "view", [
         ("/overview", "Overview", "overview"), ("/forecast", "Forecast", "forecast"),
-        ("/then-vs-now", "Then vs. Now", "then-vs-now"), ("/taxes", "Taxes", "taxes")]),
+        ("/then-vs-now", "Then vs. Now", "then-vs-now"), ("/taxes", "Taxes", "taxes")]
+        + ([("/independence", "Independence", "independence")]
+           if (analyses and analyses.independence) or request.path == "/independence" else [])),
     ("Your inputs", "manage", [
         ("/plan", "Plan", "plan"), ("/balances", "Balances", "balances"), ("/import", "Import", "import")]),
     ("Guidance", "guidance", [

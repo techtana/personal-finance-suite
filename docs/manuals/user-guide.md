@@ -14,7 +14,7 @@ The sidebar (on a phone: the tab bar and **Menu**) groups pages by what you do t
 
 | Group | Pages | What you can do |
 |---|---|---|
-| **Your picture** | Overview, Forecast, Then vs. Now, Taxes | Look. These pages are computed from your inputs |
+| **Your picture** | Overview, Forecast, Then vs. Now, Taxes, Independence (when it fits you) | Look. These pages are computed from your inputs |
 | **Your inputs** | Plan, Balances, Import | Enter and change data. Nothing else changes your data |
 | **Guidance** | Insights | See what stands out, and why |
 | **App** | Settings | Configure the app |
@@ -79,6 +79,18 @@ The page shows where your income goes, how you get from gross to taxable income,
 
 To make the estimate better, give your Plan entries a **Tax treatment** (wages, 401(k), HSA, investment sale, charity and so on).
 
+### Independence
+
+How much you would need to have saved to live on it, after tax, and how far along you are. It is a planning estimate, not financial advice.
+
+The page is in the menu when it is likely to be useful: your currency is US dollars, you have retirement or investment savings, and you have at least three months of spending within reach. **Settings → General → Optional analyses** shows or hides it whatever your data says, and tells you what Automatic decided and why.
+
+It starts from your own records: your yearly spending, where most of your savings are, and your tax profile. Change anything under **Your assumptions** and the answer follows; click **Save** to keep it, or **Start over** to go back. Open **Children and parents you support** to add people. Their first costs are high-cost US metro prices, so pick your region.
+
+- The target uses a 3.5% yearly withdrawal (4% for 30 years), never the return you expect. Your return only shapes the chart.
+- Enter spending *without* the people you add, or their costs count twice.
+- Set your state tax rate. It is 0% until you do.
+
 ### Plan
 
 Everything you expect to happen.
@@ -142,7 +154,7 @@ With AI available:
 
 ### Settings
 
-- **General**: currency, locale, fiscal year start, default withholding, and when Insights speaks up (after how many days a balance is stale; how far off plan net worth may drift).
+- **General**: currency, locale, fiscal year start, default withholding, and when Insights speaks up (after how many days a balance is stale; how far off plan net worth may drift). **Optional analyses** shows or hides the Independence page.
 - **Categories**: add, edit or delete categories.
 - **Backups**: the Google Cloud project and bucket, how often to back up, and how many to keep. **Back up now** makes one. **Restore points** lists them; **Restore** backs up the current data first, then replaces it.
 - **Data**: **Export as JSON** downloads everything. **Import JSON** replaces everything with a file. **Clear All Data** backs up to Google Cloud first and deletes nothing if that backup fails.

@@ -320,12 +320,16 @@ def _plan_vs_actual(today: str, count: int) -> dict:
 def position():
     """Where you stand: recent and projected cost of living, liquid and long-term net worth,
     and how many years of spending each covers (see engine.security)."""
+    today = _data.today_iso(request.args.get("today"))
+    return jsonify({**position_summary(today), "today": today})
+
+
+def position_summary(today: str, entities=None) -> dict:
     from engine import security
 
-    today = _data.today_iso(request.args.get("today"))
     pva = _plan_vs_actual(today, 13)  # the past 12 months and this one
-    return jsonify({**security.summary(_data.load_entities(today=today), security.living_totals(pva), today[:7]),
-                    "today": today})
+    entities = _data.load_entities(today=today) if entities is None else entities
+    return security.summary(entities, security.living_totals(pva), today[:7])
 
 
 def collect_insights(today: str) -> list[dict]:

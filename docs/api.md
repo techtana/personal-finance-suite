@@ -100,6 +100,15 @@ limited FSA, investment sale, charity, and so on). Untagged income counts as W-2
 expenses as personal spending; the Taxes page lists every default it used. Yearly brackets and limits
 live in `engine/tax_tables.py`.
 
+## Independence
+
+- `GET /api/independence` — Savings needed to live on, from the saved inputs, filled in from the user's records
+  (`inputs`, `result` with a yearly `projection`, `accounts`, `households`, `warnings`, `basis`)
+- `POST /api/independence/calculate` — The same for `{"inputs": {...}}`, without saving. Money in cents, rates as
+  fractions; the names are the keys of `DEFAULTS` in `engine/independence.py`
+- `PATCH /api/independence/profile` — `{"show": "auto|on|off"}` and/or `{"inputs": {...}}` (replaces; `{}` forgets them)
+- `GET /api/analyses` — Which optional analyses the menu lists, and why
+
 ## Settings & Data
 
 - `GET /api/settings` — Get settings

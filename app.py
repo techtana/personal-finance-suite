@@ -14,6 +14,7 @@ migrate = Migrate()
 _ADDED_COLUMNS = [
     ("settings", "tax_profile", "JSON"),
     ("settings", "backup_config", "JSON"),
+    ("settings", "independence", "JSON"),
     ("rules", "tax_treatment", "VARCHAR(30)"),
     ("change_events", "tax_treatment", "VARCHAR(30)"),
     ("assets", "decided_date", "VARCHAR(10)"),

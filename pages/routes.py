@@ -7,12 +7,19 @@ from pages import boot, pages_bp
 EVERY_PAGE = ["/insights"]
 
 
+def _analyses() -> dict:
+    """Which optional analyses the menu lists: {"independence": True}. Their pages open either way."""
+    found = boot.answers(["/analyses"]).get("/analyses")
+    return {k: v["shown"] for k, v in found["body"].items()} if found else {}
+
+
 def _page(path, template, endpoint, title, role, note, first=()):
     """first: the API addresses the page's scripts ask for on load, exactly as they write them
     ({today}, {in12m}, {to_range}, {year} are the device's dates; see pages/boot.py)."""
     def view():
         data = boot.answers(EVERY_PAGE + list(first))
-        resp = make_response(render_template(template, page_title=title, role=role, role_note=note, boot=data))
+        resp = make_response(render_template(template, page_title=title, role=role, role_note=note, boot=data,
+                                             analyses=_analyses()))
         resp.headers["Cache-Control"] = "no-cache"  # the page carries data: never reuse an old copy unasked
         return resp
 
@@ -32,6 +39,9 @@ _page("/then-vs-now", "then_vs_now.html", "then_vs_now", "Then vs. Now", "view",
 _page("/taxes", "taxes.html", "taxes", "Taxes", "mixed",
       "An estimate from your Plan. The tax profile is yours to edit; the charts and findings are computed.",
       first=["/taxes/treatments", "/taxes/profile", "/taxes/summary?year={year}"])
+_page("/independence", "independence.html", "independence", "Independence", "mixed",
+      "What it would take to live on your savings, after tax. A planning estimate, not financial advice.",
+      first=["/independence"])
 # Your inputs
 _page("/plan", "plan.html", "plan", "Plan", "manage",
       "What you expect to earn and spend. You enter and edit everything here; the Forecast is built from it.",
@@ -49,7 +59,7 @@ _page("/insights", "insights.html", "insights", "Insights", "guidance",
       first=["/plan-vs-actual?months=4"])
 _page("/settings", "settings.html", "settings", "Settings", "",
       "Preferences, categories, backup and the AI assistant.",
-      first=["/settings", "/categories", "/legacy"])
+      first=["/settings", "/categories", "/analyses", "/legacy"])
 
 
 @pages_bp.route("/")
