@@ -1,11 +1,14 @@
 """Your investments against an index fund: money in, both values, fetching and the API."""
 
+import io
+import urllib.error
+
 import pytest
 
 import prices
 from engine import benchmark as B
 from engine.holdings import account_trades, price_series
-from models import Account, Asset, ChangeEvent, IndexPrice, db
+from models import Account, Asset, ChangeEvent, IndexPrice, PricePoint, db
 
 TODAY = "2026-12-30"
 
@@ -162,3 +165,32 @@ def test_api_without_investments(client):
     db.session.add(Asset(name="House", category="property", current_value=1, cost_basis=1, acquired_date="2020-01-01"))
     db.session.commit()
     assert client.get("/api/index-comparison").get_json() == {"comparison": None}
+
+
+# ── Share prices of a stock bought right after it was listed ──────────────────
+
+def test_a_failing_early_range_does_not_hold_back_new_prices(broker):
+    db.session.add(PricePoint(ticker="ABC", date="2024-01-02", price=100, source="fetched"))
+    db.session.commit()
+
+    def fetch(sym, a, b):
+        if b < "2024-01-02":
+            raise prices.PriceError("quote service answered 500")
+        return [("2024-01-03", 120)]
+
+    r = prices.update_prices("2024-01-03", fetch=fetch)
+    assert r["updated"] == 1 and "ABC" in r["errors"] and r["symbols"] == []
+    assert PricePoint.query.filter_by(ticker="ABC", date="2024-01-03").one().price == 120
+
+
+@pytest.mark.parametrize("body, empty", [(b"Data doesn't exist for startDate = 1, endDate = 2", True), (b"Bad range", False)])
+def test_days_before_a_listing_are_no_prices_not_an_error(monkeypatch, body, empty):
+    def refuse(*a, **k):
+        raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(prices.urllib.request, "urlopen", refuse)
+    if empty:
+        assert prices.fetch_closes("HOOD", "2021-07-23", "2021-07-28") == []
+    else:
+        with pytest.raises(prices.PriceError):
+            prices.fetch_closes("HOOD", "2021-07-23", "2021-07-28")

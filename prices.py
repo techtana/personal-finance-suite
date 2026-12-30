@@ -91,6 +91,8 @@ def _chart(symbol: str, start: str, end: str, **extra) -> tuple[list, dict]:
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise PriceError("no prices found for this symbol")
+        if e.code == 400 and b"Data doesn't exist for startDate" in e.read():
+            return [], {}  # the symbol is fine, but it has no prices in these days (not listed yet)
         raise PriceError(f"quote service answered {e.code}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise PriceError(f"couldn't reach the quote service ({getattr(e, 'reason', e)})")
@@ -150,16 +152,18 @@ def update_prices(today: str | None = None, fetch=None) -> dict:
             ranges = [(a, b) for a, b in ranges if a <= b]
             if not ranges:
                 continue
-            try:
-                closes = [c for a, b in ranges for c in fetch(sym, a, b)]
-            except PriceError as e:
-                report["errors"][sym] = str(e)
-                continue
+            closes = []
+            for a, b in ranges:  # one range failing doesn't hold back the other's prices
+                try:
+                    closes += fetch(sym, a, b)
+                except PriceError as e:
+                    report["errors"][sym] = str(e)
             for d, cents in closes:
                 if d not in existing:
                     db.session.add(PricePoint(ticker=sym, date=d, price=cents, source="fetched"))
                     report["updated"] += 1
-            report["symbols"].append(sym)
+            if sym not in report["errors"]:
+                report["symbols"].append(sym)
         db.session.commit()
     _status.update({"last_run": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "errors": report["errors"], "updated": report["updated"]})
