@@ -69,6 +69,13 @@ For each decision (an RSU grant, an ESPP purchase, an asset you bought), what it
 
 It needs share prices. Click **Enter share prices** to add them on Balances. A value between two known prices is estimated and marked so.
 
+**What if it had all gone into an index fund?** appears at the top once the app knows about a purchase: shares in an imported brokerage history, or a stock, ETF, bond or crypto asset with a cost and an acquired date. It puts the same money, on the same days, into a fund (S&P 500, total US market or whole world), reinvests the fund's dividends and never sells.
+
+- *You put in* is what you paid for shares, less what earlier sales and dividends had already given you, so switching stocks doesn't count twice.
+- *You have* includes sale money and dividends you didn't put back into shares, at face value.
+- Retirement accounts and other accounts with only a balance are left out: the app can't tell what was bought and when. **How this is counted** names them.
+- Taxes are left out on both sides.
+
 ### Taxes
 
 An estimate of US federal tax for one **Tax year**, with a flat state rate. It is a planning estimate, not tax advice, and not a return.

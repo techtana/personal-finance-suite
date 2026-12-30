@@ -35,7 +35,7 @@ _page("/forecast", "forecast.html", "forecast", "Forecast", "view",
       first=["/projection?from={today}&to={to_range}&history=12"])
 _page("/then-vs-now", "then_vs_now.html", "then_vs_now", "Then vs. Now", "view",
       "How past decisions turned out. Computed from your equity rules, assets and share prices.",
-      first=["/then-vs-now", "/prices?count=1"])
+      first=["/then-vs-now", "/prices?count=1", "/index-comparison"])
 _page("/taxes", "taxes.html", "taxes", "Taxes", "mixed",
       "An estimate from your Plan. The tax profile is yours to edit; the charts and findings are computed.",
       first=["/taxes/treatments", "/taxes/profile", "/taxes/summary?year={year}"])

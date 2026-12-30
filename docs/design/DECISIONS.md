@@ -4,6 +4,11 @@ A running log, newest first. Each entry gives the date, the decision, why, what 
 
 Plans are in [plans/](plans/), indexed in [README.md](README.md).
 
+## 2026-12-31
+
+- **The index fund comparison counts sale money and dividends on your side, and reinvests the fund's dividends on the other.** New money is a purchase less what earlier sales and dividends had paid out, across all accounts. Why: comparing only the shares still held would make every sale look like a loss, and price alone would leave out the fund's dividends. Limit: sale money that was spent, followed later by new savings, looks like the same money reinvested. Source: `engine/benchmark.py`.
+- **Index fund history has its own table (`index_prices`), not share prices.** Dividends are stored and the last week is fetched again each day; a changed old close (a split) refetches it all. Rejected: Yahoo's adjusted close, whose whole history changes at every dividend. Source: `prices.py`.
+
 ## 2026-12-17
 
 - **An optional analysis is available to everyone but listed in the menu only when the user's data suggests it fits; a setting (automatic, always, never) wins.** Independence is listed for US dollar users with retirement or investment savings and at least three months of spending within reach. Why: a seven-figure target is noise to someone building a first cushion, and its tax is wrong outside the US. Source: `engine/independence.py` (`relevance`), `api/independence.py`.

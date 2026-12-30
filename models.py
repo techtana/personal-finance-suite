@@ -406,6 +406,23 @@ class PricePoint(db.Model):
     price = db.Column(Integer, nullable=False)           # cents per share
     source = db.Column(String(10), nullable=True)        # None/manual = typed in | fetched
     created_at = db.Column(String(10), nullable=False, default=get_iso_date)
+
+
+class IndexPrice(db.Model):
+    """One day of an index fund: close and dividend in dollars, fetched by prices.py.
+
+    Only for comparing your investments with the fund (engine/benchmark.py). Not a share price
+    you manage, and not in JSON exports: it is fetched again whenever it is missing.
+    """
+
+    __tablename__ = "index_prices"
+
+    symbol = db.Column(String(20), primary_key=True)
+    date = db.Column(String(10), primary_key=True)
+    close = db.Column(Float, nullable=False)
+    dividend = db.Column(Float, nullable=False, default=0.0)
+
+
 # ── File import (staging area for dropped statements, receipts, pay stubs) ─────
 #
 # Nothing an import reads goes straight into the ledger. Every file becomes an

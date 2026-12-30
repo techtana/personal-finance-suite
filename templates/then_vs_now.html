@@ -2,7 +2,9 @@
 
 {% block page_title %}Then vs. Now{% endblock %}
 
+{% block chart_js %}<script src="{{ asset('vendor/chart.umd.min.js') }}" defer></script>{% endblock %}
 {% block content %}
+{% include "_index_comparison.html" %}
 <style>
   /* Chart marks use one hue in two shades: --then for the past moment, --now for today. */
   .tvn { --then: #8ea2dc; --now: #3b5fc0; --idle: #a3a9b4; --conn: #cfd4dd; --grid: #e9ebef; --axis: #c3c7cf; --ref: #7b8494;
@@ -105,7 +107,7 @@
   <!-- Nothing to compare yet -->
   <div id="tvnEmpty" class="panel" hidden>
     <div class="d-body">
-      <div class="d-name" style="margin-top:0">Nothing to compare yet</div>
+      <div class="d-name" style="margin-top:0">No single decisions to show yet</div>
       <p class="sub" style="margin-top:6px;font-size:13px">This page shows what each decision was worth on the day you made it and what it is worth today. It fills in from:</p>
       <ul class="sub" style="margin:8px 0 0 18px;list-style:disc;font-size:13px;line-height:1.8">
         <li>RSU grants and ESPP plans, added as rules on the <a class="text-blue-600 hover:underline" href="/plan">Plan</a> page</li>

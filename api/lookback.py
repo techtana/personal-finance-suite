@@ -67,6 +67,43 @@ def then_vs_now():
     return jsonify(payload)
 
 
+@bp.route("/index-comparison", methods=["GET"])
+def index_comparison():
+    """What the money put into shares would be worth in an index fund instead (engine/benchmark.py).
+
+    {comparison: null} when no purchase is on record.
+    """
+    import prices
+    from engine import benchmark, holdings
+    from engine.lookback import entity_parts
+    from engine.security import LIQUID_ASSET_KINDS
+    from models import IndexPrice
+
+    today = _data.today_iso(request.args.get("today"))
+    changes = _data.change_dicts()
+    snaps = _data.snapshot_history()
+    entities = _data.load_entities(snaps, today=today)
+    active = {e["id"]: e for e in entities if e["type"] == "cash"}
+    trades = {a: t for a, t in holdings.account_trades(changes, today).items() if a in active}
+    assets = [{"name": e["name"], "date": e["first_date"], "cost": e["first_value"],
+               "value_on": lambda iso, e=e: entity_parts(e, snaps.get(("asset", e["id"]), []), iso)[0]}
+              for e in entities if e["type"] == "asset" and e["kind"] in LIQUID_ASSET_KINDS
+              and e["first_value"] and _valid_date(e["first_date"]) and e["first_date"] <= today]
+    funds: dict = {}
+    if trades or assets:
+        for sym, day, close, dividend in db.session.query(IndexPrice.symbol, IndexPrice.date, IndexPrice.close,
+                                                          IndexPrice.dividend).filter(IndexPrice.date <= today):
+            funds.setdefault(sym, []).append((day, close, dividend))
+    result = benchmark.compare(trades, benchmark.income_events(changes, today), assets,
+                               _data.price_history() if trades else {}, funds, today)
+    if result:
+        # Money is invested there, but only the balance is known: not what was put in, or when.
+        result["left_out"] = sorted(e["name"] for i, e in active.items() if i not in trades and e["current"] > 0
+                                    and (e["kind"] == "brokerage" or (e["kind"] or "").startswith("retirement")))
+        result["fetching"] = prices.enabled()
+    return jsonify({"comparison": result})
+
+
 MAX_LIMIT = 500
 PRICE_SORTS = {"ticker": PricePoint.ticker, "date": PricePoint.date, "price": PricePoint.price,
                "source": func.coalesce(PricePoint.source, "manual")}
@@ -172,7 +209,7 @@ def fetch_prices():
     import prices
     if not prices.enabled():
         return jsonify({"error": "Price fetching is off on this server (PRICE_SOURCE=off)."}), 409
-    return jsonify(prices.update_prices())
+    return jsonify(prices.update_all())
 
 
 @bp.route("/prices/status", methods=["GET"])

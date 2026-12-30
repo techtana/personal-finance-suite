@@ -45,7 +45,7 @@ YEAR = 365 * 24 * 3600
 # requests: they depend only on the data, the address and the date.
 CACHEABLE = ("/api/balances", "/api/insights", "/api/position", "/api/projection", "/api/net-worth/history",
              "/api/plan-vs-actual", "/api/then-vs-now", "/api/taxes/summary", "/api/changes", "/api/prices",
-             "/api/independence", "/api/analyses")
+             "/api/independence", "/api/analyses", "/api/index-comparison")
 # ...except these, which report state kept in memory (the price fetcher's last run), not data.
 NOT_CACHEABLE_SUFFIXES = ("/status", "/holdings")
 MAX_ENTRIES = 64
