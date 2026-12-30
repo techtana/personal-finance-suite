@@ -8,6 +8,9 @@ history. Only ticker symbols leave the server: no amounts, accounts or names.
 A price typed in by hand on the Balances page (Share prices tab) is never replaced.
 Turn fetching off with PRICE_SOURCE=off; prices can still be typed in.
 
+The index funds your investments are compared with (engine/benchmark.py) are fetched the same
+way, with their dividends, from the day you first invested.
+
     flask prices update     fetch now
 """
 
@@ -23,7 +26,11 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from models import ChangeEvent, PricePoint, db
+from sqlalchemy import delete, insert
+
+from engine.benchmark import FUNDS
+from engine.security import LIQUID_ASSET_KINDS
+from models import Asset, ChangeEvent, IndexPrice, PricePoint, db
 
 log = logging.getLogger(__name__)
 
@@ -71,12 +78,12 @@ def symbols_held() -> dict:
     return out
 
 
-def fetch_closes(symbol: str, start: str, end: str) -> list[tuple[str, int]]:
-    """[(date, cents)] daily closes from start to end, from Yahoo Finance's chart endpoint."""
+def _chart(symbol: str, start: str, end: str, **extra) -> tuple[list, dict]:
+    """([(date, close)], {date: dividend}) from start to end, from Yahoo Finance's chart endpoint."""
     p1 = int(datetime.fromisoformat(start).replace(tzinfo=timezone.utc).timestamp())
     p2 = int((datetime.fromisoformat(end) + timedelta(days=1)).replace(tzinfo=timezone.utc).timestamp())
     url = YAHOO_URL.format(symbol=urllib.parse.quote(symbol.replace(".", "-"), safe="-"),
-                           query=urllib.parse.urlencode({"period1": p1, "period2": p2, "interval": "1d"}))
+                           query=urllib.parse.urlencode({"period1": p1, "period2": p2, "interval": "1d", **extra}))
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
@@ -96,14 +103,25 @@ def fetch_closes(symbol: str, start: str, end: str) -> list[tuple[str, int]]:
     offset = (result.get("meta") or {}).get("gmtoffset") or 0
     stamps = result.get("timestamp") or []
     closes = (((result.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
-    out = {}
-    for ts, close in zip(stamps, closes):
-        if close is None or close <= 0:
-            continue
-        d = datetime.fromtimestamp(ts + offset, tz=timezone.utc).date().isoformat()
-        if start <= d <= end:
-            out[d] = round(close * 100)
-    return sorted(out.items())
+
+    def day(ts):
+        return datetime.fromtimestamp(ts + offset, tz=timezone.utc).date().isoformat()
+
+    out = {day(ts): close for ts, close in zip(stamps, closes) if close is not None and close > 0}
+    paid = {day(v["date"]): v["amount"] for v in ((result.get("events") or {}).get("dividends") or {}).values()
+            if v.get("date") and v.get("amount")}
+    return sorted((d, c) for d, c in out.items() if start <= d <= end), paid
+
+
+def fetch_closes(symbol: str, start: str, end: str) -> list[tuple[str, int]]:
+    """[(date, cents)] daily closes from start to end."""
+    return [(d, round(close * 100)) for d, close in _chart(symbol, start, end)[0]]
+
+
+def fetch_fund(symbol: str, start: str, end: str) -> list[tuple[str, float, float]]:
+    """[(date, close, dividend)] in dollars, daily from start to end."""
+    closes, paid = _chart(symbol, start, end, events="div")
+    return [(d, close, paid.get(d, 0.0)) for d, close in closes]
 
 
 def update_prices(today: str | None = None, fetch=None) -> dict:
@@ -150,6 +168,70 @@ def update_prices(today: str | None = None, fetch=None) -> dict:
     return report
 
 
+def first_invested() -> str | None:
+    """The day of the first trade, or of the first listed security tracked by value."""
+    dates = list(symbols_held().values())
+    dates += [a.acquired_date for a in Asset.query.filter(Asset.category.in_(LIQUID_ASSET_KINDS)).all()
+              if a.acquired_date and a.cost_basis]
+    return min(dates, default=None)
+
+
+def update_index_funds(today: str | None = None, fetch=None) -> dict:
+    """Bring each index fund's history up to date, from the first investment on.
+
+    Returns {updated, errors: {symbol: message}}. The last week is fetched again each time: a price
+    fetched during the day wasn't the close yet, and an old close that changed means the fund
+    split and its whole history was restated.
+    """
+    fetch = fetch or fetch_fund
+    today = today or date.today().isoformat()
+    report = {"updated": 0, "errors": {}}
+    first = first_invested()
+    if not first:
+        return report
+    with _lock:
+        for fund in FUNDS:
+            sym = fund["symbol"]
+            begin = (date.fromisoformat(first) - timedelta(days=HISTORY_PAD_DAYS)).isoformat()
+            if first < fund["since"]:
+                continue  # can't be compared: it didn't exist when the money went in
+            stored = dict(db.session.query(IndexPrice.date, IndexPrice.close).filter_by(symbol=sym).all())
+            try:
+                rows = []
+                since = begin
+                # Starts a few days late at most (weekends, the fund's first days): history is complete.
+                late = (date.fromisoformat(max(begin, fund["since"])) + timedelta(days=HISTORY_PAD_DAYS)).isoformat()
+                if stored and min(stored) <= late:
+                    since = (date.fromisoformat(max(stored)) - timedelta(days=7)).isoformat()
+                    rows = fetch(sym, since, today)
+                    settled = [(c, stored[d]) for d, c, _ in rows if d in stored and d != max(stored)]
+                    if any(abs(new / old - 1) > 0.01 for new, old in settled):
+                        since, rows = begin, []
+                rows = rows or fetch(sym, since, today)
+            except PriceError as e:
+                report["errors"][sym] = str(e)
+                continue
+            if not rows:
+                continue
+            db.session.execute(delete(IndexPrice).where(IndexPrice.symbol == sym, IndexPrice.date >= since))
+            db.session.execute(insert(IndexPrice),
+                               [{"symbol": sym, "date": d, "close": c, "dividend": v} for d, c, v in rows])
+            report["updated"] += sum(1 for d, _, _ in rows if d not in stored)
+        db.session.commit()
+    return report
+
+
+def update_all() -> dict:
+    """Held symbols and index funds. The report is update_prices' own, plus {index_updated}."""
+    report = update_prices()
+    funds = update_index_funds()
+    report["index_updated"] = funds["updated"]
+    if funds["errors"]:
+        report["errors"] = {**funds["errors"], **report["errors"]}
+        _status.update({"errors": report["errors"], "last_ok_day": None})  # try again at the next check
+    return report
+
+
 def start_scheduler(app):
     """Fetch prices shortly after start, then once a day, in a background thread."""
     if app.config.get("TESTING") or not enabled():
@@ -166,7 +248,7 @@ def start_scheduler(app):
                 continue
             with app.app_context():
                 try:
-                    r = update_prices()
+                    r = update_all()
                     if r["updated"]:
                         log.info("Fetched %d share prices", r["updated"])
                     for sym, err in r["errors"].items():
@@ -193,7 +275,7 @@ def update_cmd():
     """Fetch the daily closes the held symbols are missing."""
     if not enabled():
         raise click.ClickException("Price fetching is off (PRICE_SOURCE=off).")
-    r = update_prices()
+    r = update_all()
     click.echo(f"{r['updated']} price(s) saved for {', '.join(r['symbols']) or 'no symbols'}")
     for sym in r["skipped"]:
         click.echo(f"skipped {sym}: not a ticker symbol (a CUSIP can't be looked up)")

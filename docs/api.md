@@ -87,6 +87,12 @@ make (`--db instance/load-demo.db` keeps it, for the `load-demo` preview).
   (the answer then includes the unchanged `baseline`), and `&history=12` for recorded net worth alongside.
   Events are listed once, in `events`; `&bucket_events=1` also repeats each month's events inside its bucket
 
+## Index fund comparison
+
+- `GET /api/index-comparison` — `{comparison}`: money put into shares, what it is worth, and what it would be worth in
+  each index fund (`funds`), with a month-end `series`. `null` when no purchase is on record
+- `POST /api/prices/fetch` also brings the index funds' prices and dividends up to date
+
 ## Taxes
 
 - `GET /api/taxes/summary?year=2026` — Tax estimate for a year (summary, charts data, findings, assumptions).

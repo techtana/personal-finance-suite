@@ -1,0 +1,132 @@
+{# Your investments against an index fund (engine/benchmark.py). Hidden until a purchase is on record. #}
+<div x-data="indexComparison()" x-show="d || error" x-cloak class="card view p-5 mb-6" style="max-width:1180px">
+    <p x-show="error" class="text-sm text-red-700" role="alert" x-text="error"></p>
+    <template x-if="d">
+        <div>
+            <div class="section-head">
+                <div>
+                    <h3>What if it had all gone into an index fund?</h3>
+                    <p x-text="'The same money, put in on the same days since ' + d.start + ', and never sold.'"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-xs text-gray-500" for="ixFund">Compare with</label>
+                    <select id="ixFund" class="field" style="width:auto" x-model="fund" @change="remember()">
+                        <template x-for="f in d.funds" :key="f.symbol"><option :value="f.symbol" :selected="f.symbol === fund" x-text="f.label"></option></template>
+                    </select>
+                </div>
+            </div>
+
+            <div x-show="!f.available" class="flex flex-wrap items-center gap-3 text-sm text-gray-600">
+                <span x-text="f.reason + (canFetch || d.fetching ? '' : ' Price fetching is off on this server.')"></span>
+                <button type="button" class="btn btn-soft btn-sm" x-show="canFetch" :disabled="busy" @click="fetchNow()" x-text="busy ? 'Fetching…' : 'Fetch it now'"></button>
+            </div>
+
+            <div x-show="f.available">
+                <p class="text-base text-gray-900 mb-4" aria-live="polite" x-text="headline"></p>
+                <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                    <div>
+                        <dt class="kpi-label">You put in</dt>
+                        <dd class="kpi-value" x-text="fmtWhole(d.money_in)"></dd>
+                    </div>
+                    <div>
+                        <dt class="kpi-label">You have</dt>
+                        <dd><span class="kpi-value" x-text="fmtWhole(d.yours.value)"></span><p class="kpi-sub" x-text="gainText(d.yours)"></p></dd>
+                    </div>
+                    <div>
+                        <dt class="kpi-label" x-text="'In ' + fund"></dt>
+                        <dd><span class="kpi-value" x-text="fmtWhole(f.value)"></span><p class="kpi-sub" x-text="gainText(f)"></p></dd>
+                    </div>
+                </dl>
+                <div class="chart-box tall"><canvas id="ixChart" role="img" aria-label="Your investments and the index fund over time"></canvas></div>
+            </div>
+
+            <details class="mt-4">
+                <summary class="text-sm font-semibold text-gray-900 cursor-pointer">How this is counted</summary>
+                <ul class="mt-2 space-y-1 text-xs text-gray-600 list-disc pl-5">
+                    <template x-for="n in notes" :key="n"><li x-text="n"></li></template>
+                </ul>
+            </details>
+        </div>
+    </template>
+</div>
+
+<script>
+let ixChart = null;   // outside Alpine: a Chart inside a reactive object recurses
+
+function indexComparison() {
+    return {
+        d: null, fund: 'SPY', error: '', busy: false,
+
+        get f() { return this.d.funds.find(x => x.symbol === this.fund) || this.d.funds[0]; },
+        // A fund that is younger than the first investment can't be fetched into existence.
+        get canFetch() { return this.d.fetching && !this.f.available && this.f.reason.includes('fetched'); },
+        get headline() {
+            const f = this.f;
+            if (!f.available) return '';
+            if (f.verdict === 'same') return 'Your investments did about as well as ' + f.label + '.';
+            const pct = (Math.abs(f.difference) / Math.max(f.value, 1) * 100).toFixed(1) + '%';
+            return 'Your investments are ' + fmtWhole(Math.abs(f.difference)) + ' (' + pct + ') ' + f.verdict + (f.verdict === 'behind' ? ' ' : ' of ')
+                + 'where ' + f.label + ' would be.';
+        },
+        get notes() {
+            const d = this.d, y = d.yours, out = [
+                'Money in is what you paid for shares, less what earlier sales and dividends had already given you. Selling one stock to buy another adds nothing.',
+                'You have: ' + fmtWhole(y.shares) + ' in shares' + (y.idle ? ', ' + fmtWhole(y.idle) + ' from sales and dividends not put back into shares (counted at face value, even if since spent)' : '')
+                    + (y.assets ? ', ' + fmtWhole(y.assets) + ' in securities you track by value on Balances' : '') + '.',
+                'The fund’s dividends buy more of it. Taxes are left out on both sides; selling along the way usually costs more tax than holding a fund.',
+                'Cash that was never invested isn’t counted, and neither are RSU grants and ESPP purchases that exist only as Plan rules.',
+            ];
+            if (d.left_out.length) out.push('Left out, because the app knows the balance but not what was bought and when: ' + d.left_out.join(', ') + '. Import the activity history to include an account.');
+            if (d.unseen.length) out.push('Some sales of ' + d.unseen.join(', ') + ' are left out: the purchase isn’t in your imports.');
+            if (d.unpriced.length) out.push('Shares of ' + d.unpriced.join(', ') + ' that were moved in are left out: no price is on file for that day.');
+            if (d.estimated.length) out.push('No market price on file for ' + d.estimated.join(', ') + ', so the last price you traded at is used.');
+            return out;
+        },
+        gainText(x) {
+            return (x.gain < 0 ? '−' : '+') + fmtWhole(Math.abs(x.gain)) + (x.yearly === null ? '' : ', ' + (x.yearly * 100).toFixed(1) + '% a year');
+        },
+
+        async init() {
+            try { this.fund = localStorage.getItem('indexFund') || 'SPY'; } catch (e) { /* private window */ }
+            await this.load();
+        },
+        async load() {
+            try {
+                this.d = (await API.get('/index-comparison')).comparison;
+                if (this.d && !this.d.funds.some(x => x.symbol === this.fund)) this.fund = 'SPY';
+                this.draw();
+            } catch (e) { this.error = 'The index fund comparison could not be worked out: ' + e.message; }
+        },
+        remember() {
+            try { localStorage.setItem('indexFund', this.fund); } catch (e) { /* private window */ }
+            this.draw();
+        },
+        async fetchNow() {
+            this.busy = true;
+            try {
+                const r = await API.post('/prices/fetch');
+                if (r.errors[this.fund]) showAlert(this.fund + ': ' + r.errors[this.fund], 'error');
+                await this.load();
+            } catch (e) { showAlert(e.message, 'error'); }
+            this.busy = false;
+        },
+        async draw() {
+            await this.$nextTick();
+            if (ixChart) { ixChart.destroy(); ixChart = null; }
+            const canvas = document.getElementById('ixChart');
+            if (!canvas || !this.d || !this.f.available) return;
+            const rows = this.d.series, dots = rows.length < 3 ? 3 : 0;
+            const line = (label, pick, color, extra) => ({ label, data: rows.map(p => pick(p) / 100), borderColor: color, backgroundColor: color, pointRadius: dots, ...extra });
+            ixChart = new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: { labels: rows.map(p => p.date), datasets: [
+                    line('Yours', p => p.yours, CHART.series[0]),
+                    line(this.fund, p => p.funds[this.fund], CHART.series[1]),
+                    line('Money in', p => p.money_in, CHART.neutral, { borderDash: [2, 3], borderWidth: 1.5, tension: 0 }) ] },
+                options: { plugins: { tooltip: { callbacks: { label: chartTooltipMoney } } },
+                    scales: { y: { ticks: { callback: chartMoneyTick } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 7, maxRotation: 0 } } } },
+            });
+        },
+    };
+}
+</script>
