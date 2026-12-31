@@ -354,6 +354,9 @@ class Rule(db.Model):
 
     is_active = db.Column(Boolean, nullable=False, default=True)
     note = db.Column(Text, nullable=True)
+    # "It still applies", said when the statements stopped showing it: the last missed date
+    # that answer covers. See engine/missing.py.
+    missing_ok = db.Column(String(10), nullable=True)
     created_at = db.Column(String(10), nullable=False, default=get_iso_date)
     updated_at = db.Column(String(10), nullable=False, default=get_iso_date, onupdate=get_iso_date)
 

@@ -16,6 +16,7 @@ _ADDED_COLUMNS = [
     ("settings", "backup_config", "JSON"),
     ("settings", "independence", "JSON"),
     ("rules", "tax_treatment", "VARCHAR(30)"),
+    ("rules", "missing_ok", "VARCHAR(10)"),
     ("change_events", "tax_treatment", "VARCHAR(30)"),
     ("assets", "decided_date", "VARCHAR(10)"),
     ("snapshots", "gap_ok", "INTEGER"),

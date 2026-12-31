@@ -10,7 +10,8 @@ from datetime import date
 from flask import has_request_context, request
 from sqlalchemy import event, func
 
-from engine import holdings, ledger
+from engine import holdings, ledger, missing
+from importer.taxonomy import keyword_category
 from models import Account, Asset, ChangeEvent, ImportBatch, ImportRow, Loan, PricePoint, Rule, Settings, Snapshot, db
 
 DEFAULT_STALE_DAYS = 35
@@ -134,7 +135,8 @@ def rule_dicts(active_only=True) -> list[dict]:
     return [
         {"id": r.id, "name": r.name, "rule_type": r.rule_type, "account_id": r.account_id, "amount": r.amount,
          "frequency": r.frequency, "start_date": r.start_date, "end_date": r.end_date, "category": r.category,
-         "schedule": r.schedule, "config": r.config, "is_active": r.is_active, "tax_treatment": r.tax_treatment}
+         "schedule": r.schedule, "config": r.config, "is_active": r.is_active, "tax_treatment": r.tax_treatment,
+         "missing_ok": r.missing_ok}
         for r in q.all()
     ]
 
@@ -294,6 +296,80 @@ def import_spans(exclude_batch: str | None = None) -> dict:
     out: dict = {}
     for (_, acct), span in spans.items():
         out.setdefault(acct, []).append(span)
+    return out
+
+
+# ── Recurring items the statements don't show (engine/missing.py) ─────────────
+
+def statement_spans() -> dict:
+    """{account_id: [(from, to)]}: the periods the committed statements cover.
+
+    Statements only: a receipt or a pay stub says nothing about what else happened. A statement's
+    own printed period counts where it has one, else its first to last dated row.
+    """
+    acct = func.coalesce(ImportRow.account_id, ImportBatch.account_id)
+    q = (db.session.query(ImportBatch.id, ImportBatch.account_id, acct, func.min(ImportRow.date), func.max(ImportRow.date))
+         .join(ImportBatch, ImportRow.batch_id == ImportBatch.id)
+         .filter(ImportBatch.status == "committed", ImportBatch.doc_type == "statement",
+                 func.length(ImportRow.date) == 10, ImportRow.target.in_(("change_event", "snapshot")))
+         .group_by(ImportBatch.id, ImportBatch.account_id, acct))
+    rows = [r for r in q if r[2]]
+    if not rows:
+        return {}
+    mappings = dict(db.session.query(ImportBatch.id, ImportBatch.mapping)
+                    .filter(ImportBatch.status == "committed", ImportBatch.doc_type == "statement"))
+    out: dict = {}
+    for batch_id, own_acct, account_id, first, last in rows:
+        period = (mappings.get(batch_id) or {}).get("period") or {}
+        if account_id == own_acct and period.get("start") and period.get("end"):
+            first, last = min(first, period["start"]), max(last, period["end"])
+        out.setdefault(account_id, []).append((first, last))
+    return out
+
+
+def statement_txns() -> dict:
+    """{account_id: [{date, description, amount, category}]}: everything the imported files show.
+
+    Rows you left unticked count too: they were on the statement. Only the ones that repeat a
+    transaction already imported are left out.
+    """
+    out: dict = {}
+    for c in change_dicts():
+        if c["change_type"] == "imported" and c["account_id"] and c["amount"]:
+            out.setdefault(c["account_id"], []).append(c)
+    acct = func.coalesce(ImportRow.account_id, ImportBatch.account_id)
+    q = (db.session.query(acct, ImportRow.date, ImportRow.description, ImportRow.amount, ImportRow.category, ImportRow.match)
+         .join(ImportBatch, ImportRow.batch_id == ImportBatch.id)
+         .filter(ImportBatch.status == "committed", ImportBatch.doc_type == "statement",
+                 ImportRow.target == "change_event", ImportRow.action == "skip",
+                 ImportRow.amount.isnot(None), func.length(ImportRow.date) == 10))
+    for account_id, d, description, amount, category, match in q:
+        if account_id and amount and (match or {}).get("kind") != "imported":
+            out.setdefault(account_id, []).append(
+                {"date": d, "description": description, "amount": amount, "category": category})
+    return out
+
+
+def missing_items(today: str | None = None) -> list[dict]:
+    """Recurring items the statements stopped showing: status missing (ask) or kept (you said it still applies)."""
+    today = today or date.today().isoformat()
+    spans = statement_spans()
+    names = dict(db.session.query(Account.id, Account.name).filter(Account.is_active.is_(True))) if spans else {}
+    rules = [r for r in rule_dicts() if r["account_id"] in names and r["account_id"] in spans]
+    if not rules:
+        return []
+    by_id = {r["id"]: r for r in rules}
+    for r in rules:
+        # An item with no category of its own gets the one an import would give that name.
+        sign = 1 if r["rule_type"] == "income" else -1
+        r["category"] = r["category"] or keyword_category(r["name"], sign * (r["amount"] or 0))
+    out = []
+    for c in missing.check_items(rules, statement_txns(), spans, today):
+        if c["status"] in ("missing", "kept"):
+            r = by_id[c["id"]]
+            out.append({**c, "name": r["name"], "rule_type": r["rule_type"], "amount": r["amount"],
+                        "frequency": r["frequency"], "account_id": r["account_id"], "account": names[r["account_id"]]})
+    out.sort(key=lambda c: (c["missed"][0], c["name"]))
     return out
 
 

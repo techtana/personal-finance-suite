@@ -21,6 +21,13 @@ make (`--db instance/load-demo.db` keeps it, for the `load-demo` preview).
 
 - `GET /api/rules`, `POST /api/rules`, `PATCH /api/rules/<id>`, `DELETE /api/rules/<id>` — Recurring rules
   (`rule_type`: income, expense, rsu, espp)
+- `GET /api/rules/missing` — Income and expense rules the imported statements should show but don't: `items` (to ask
+  about) and `kept` (you said they still apply), each `{id, name, rule_type, amount, frequency, account_id, account,
+  status, missed [dates], last_seen {date, description, amount} | null, suggested_end | null}`. Worked out on every
+  request, so imports and undos move it. See `engine/missing.py`
+- `POST /api/rules/<id>/missing` — The answer: `{answer: "applies"}` (not asked again until the item is seen and then
+  missed anew) or `{answer: "ended", end_date}` (sets the rule's end date). 409 when the item is no longer missing.
+  `DELETE /api/rules/<id>/missing` takes "applies" back
 - `GET /api/changes`, `POST /api/changes`, `PATCH /api/changes/<id>`, `DELETE /api/changes/<id>` — One-off entries
   and imported transactions. With `?limit` (at most 500) and `?offset` the answer is one page:
   `{items, matched, total, sum, offset, limit, options}`, where `options` holds each dropdown's choices
