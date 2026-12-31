@@ -405,6 +405,7 @@ class PricePoint(db.Model):
     date = db.Column(String(10), nullable=False)
     price = db.Column(Integer, nullable=False)           # cents per share
     source = db.Column(String(10), nullable=True)        # None/manual = typed in | fetched
+    # Fetched: the day it was last confirmed. Not after `date` = maybe not the close yet (prices.py).
     created_at = db.Column(String(10), nullable=False, default=get_iso_date)
 
 
