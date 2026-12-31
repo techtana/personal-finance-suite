@@ -351,6 +351,7 @@ def collect_insights(today: str) -> list[dict]:
         pending_imports=ImportBatch.query.filter_by(status="review").count(),
         tax_insights=tax_insights, tax_year=year, plan_actual=_plan_vs_actual(today, 2),
         balance_checks=[c for cs in _data.balance_checks(today).values() for c in cs],
+        missing_items=_data.missing_items(today),
     )
 
 

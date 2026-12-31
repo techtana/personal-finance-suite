@@ -480,7 +480,8 @@ def from_ofx(ofx: dict, ctx: Ctx) -> list[Proposal]:
         iso = bal.get("date") or max((t["date"] for t in ofx["transactions"] if t["date"]), default=None)
         if iso:
             proposals.append(balance_proposal(iso, bal["amount"], "OFX ledger balance"))
-    ctx.mapping = {"source": "ofx", "ofx_account": _mask(ofx.get("account_id")), "account_type": ofx.get("account_type")}
+    ctx.mapping = {"source": "ofx", "ofx_account": _mask(ofx.get("account_id")), "account_type": ofx.get("account_type"),
+                   "period": ofx.get("period")}
     return proposals
 
 

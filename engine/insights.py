@@ -81,7 +81,7 @@ def divergence(entities, snaps, rules, changes, loans, prices, today: str, min_d
 
 def build_insights(*, entities, snaps, rules, changes, loans, prices, today: str, stale_days: int,
                    net_worth_bps: int, pending_imports: int = 0, tax_insights=None, tax_year=None,
-                   plan_actual=None, balance_checks=None) -> list[dict]:
+                   plan_actual=None, balance_checks=None, missing_items=None) -> list[dict]:
     out = []
 
     # ── Balances: stale records ───────────────────────────────────────────
@@ -157,6 +157,27 @@ def build_insights(*, entities, snaps, rules, changes, loans, prices, today: str
             "RSU vests for these tickers count as $0 in the forecast until a price is entered.",
             "RSU rules on the Plan page and stored share prices.", "/balances?tab=prices", "Enter a price",
             value=len(missing)))
+
+    # ── Plan: recurring items the statements don't show ───────────────────
+    gone = [m for m in missing_items or [] if m["status"] == "missing"]
+    if gone:
+        m, n = gone[0], len(gone)
+        if n == 1:
+            title = f"{m['name']} isn't in your statements. Does it still apply?"
+        else:
+            title = f"{n} recurring items aren't in your statements. Do they still apply?"
+        dates = ", ".join(m["missed"][-3:]) + (f" and {len(m['missed']) - 3} earlier" if len(m["missed"]) > 3 else "")
+        last = f"last seen on {m['last_seen']['date']}" if m["last_seen"] else "never seen there"
+        detail = f"{m['name']} was expected in {m['account']} on {dates}; {last}."
+        if n > 1:
+            others = [x["name"] for x in gone[1:]]
+            detail += f" Also {', '.join(others[:4])}" + (f" and {n - 5} more" if n > 5 else "") + "."
+        detail += " Your forecast counts on it until you say otherwise." if n == 1 else \
+            " Your forecast counts on them until you say otherwise."
+        out.append(_insight(
+            "missing-recurring", "plan", "attention", title, detail,
+            "Recurring rules on the Plan page against the statements you imported for their accounts. Dates no "
+            "statement covers are left out.", "/plan?missing=1", "Answer on Plan", value=n))
 
     # ── Forecast: next 12 months ──────────────────────────────────────────
     horizon = (date.fromisoformat(today) + timedelta(days=365)).isoformat()

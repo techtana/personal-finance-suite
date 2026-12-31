@@ -1,6 +1,9 @@
 """REST API for recurring/scheduled rules."""
 
+from datetime import date
+
 from flask import Blueprint, request, jsonify
+from api import _data
 from models import db, Rule
 from schemas import RuleSchema
 from engine.vest_builder import build_vest_schedule
@@ -65,6 +68,51 @@ def create_rule():
     db.session.add(rule)
     db.session.commit()
     return jsonify(RuleSchema.model_validate(rule).model_dump()), 201
+
+
+@bp.route("/rules/missing", methods=["GET"])
+def missing_rules():
+    """Recurring items the imported statements should show but don't, to ask whether they still apply."""
+    found = _data.missing_items(_data.today_iso(request.args.get("today")))
+    return jsonify({"items": [m for m in found if m["status"] == "missing"],
+                    "kept": [m for m in found if m["status"] == "kept"]})
+
+
+@bp.route("/rules/<rule_id>/missing", methods=["POST"])
+def answer_missing(rule_id):
+    """The user's answer about a missing item: {answer: "applies"} or {answer: "ended", end_date}."""
+    rule = db.session.get(Rule, rule_id)
+    if not rule:
+        return jsonify({"error": "not found"}), 404
+    data = request.get_json(silent=True) or {}
+    answer = data.get("answer")
+    if answer not in ("applies", "ended"):
+        return jsonify({"error": "answer must be applies or ended"}), 422
+    end = None
+    if answer == "ended":
+        try:
+            end = date.fromisoformat(data.get("end_date")).isoformat()
+        except (TypeError, ValueError):
+            return jsonify({"error": "Pick the date it ended."}), 422
+    found = next((m for m in _data.missing_items(_data.today_iso(data.get("today"))) if m["id"] == rule_id), None)
+    if not found:
+        return jsonify({"error": "Your statements no longer show this item as missing. Reload to see the latest."}), 409
+    if end:
+        rule.end_date = end
+    rule.missing_ok = found["missed"][-1]
+    db.session.commit()
+    return jsonify(RuleSchema.model_validate(rule).model_dump())
+
+
+@bp.route("/rules/<rule_id>/missing", methods=["DELETE"])
+def reopen_missing(rule_id):
+    """Take back "it still applies": ask about the item again."""
+    rule = db.session.get(Rule, rule_id)
+    if not rule:
+        return jsonify({"error": "not found"}), 404
+    rule.missing_ok = None
+    db.session.commit()
+    return jsonify(RuleSchema.model_validate(rule).model_dump())
 
 
 @bp.route("/rules/rsu-preview", methods=["POST"])

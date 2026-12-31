@@ -19,6 +19,55 @@
         <p class="text-xs text-red-600 mt-1" x-show="draftError" x-text="draftError"></p>
     </div>
 
+    <!-- ── Recurring items the imported statements don't show ──────────────── -->
+    <section id="missing" x-show="missing.length || kept.length" aria-labelledby="missingTitle">
+        <div class="card manage p-4 space-y-3" :class="missing.length ? 'border-amber-200' : ''">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="min-w-0" style="flex:1 1 260px">
+                    <h3 id="missingTitle" class="text-sm font-semibold text-gray-900"
+                        x-text="missing.length ? (missing.length === 1 ? '1 recurring item isn\'t' : missing.length + ' recurring items aren\'t') + ' in your statements' : 'Nothing to answer about your recurring items'"></h3>
+                    <p class="text-xs text-gray-500" x-show="missing.length">The statements you imported cover these dates but don't show the item. Nothing changes until you answer.</p>
+                    <p class="text-xs text-gray-500" x-show="!missing.length" x-text="'You said ' + kept.length + (kept.length === 1 ? ' item still applies' : ' items still apply') + ' though your statements don\'t show ' + (kept.length === 1 ? 'it.' : 'them.')"></p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" x-show="kept.length" @click="showKept = !showKept" :aria-expanded="showKept.toString()"
+                        x-text="(showKept ? 'Hide' : 'Show') + ' answered (' + kept.length + ')'"></button>
+            </div>
+            <template x-for="m in missing.concat(showKept ? kept : [])" :key="m.id">
+                <div class="border border-gray-200 rounded-lg p-3 text-sm space-y-3">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div class="min-w-0" style="flex:1 1 260px">
+                            <p class="font-medium text-gray-900">
+                                <span x-text="m.status === 'kept' ? m.name : 'Does ' + m.name + ' still apply?'"></span>
+                                <span class="badge ml-1" x-show="m.status === 'kept'">Still applies</span>
+                            </p>
+                            <p class="text-gray-600" x-text="amountText(m) + ' · ' + m.account"></p>
+                            <p class="text-gray-600" x-text="lastSeenText(m)"></p>
+                            <p class="text-gray-600">Expected but not found:
+                                <template x-for="d in m.missed.slice(-6)" :key="d"><span class="badge ml-1 whitespace-nowrap" x-text="d"></span></template>
+                                <span x-show="m.missed.length > 6" x-text="'and ' + (m.missed.length - 6) + ' earlier'"></span>
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-primary btn-sm" x-show="m.status === 'missing'" :disabled="answering" :aria-label="'Still applies: ' + m.name" @click="stillApplies(m)">Still applies</button>
+                            <button type="button" class="btn btn-soft btn-sm" :aria-expanded="(ending.id === m.id).toString()" :aria-label="'It ended: ' + m.name" @click="startEnding(m)">It ended…</button>
+                            <button type="button" class="btn btn-soft btn-sm" :aria-label="'Edit ' + m.name" @click="editMissing(m)">Edit</button>
+                            <button type="button" class="btn btn-ghost btn-sm" x-show="m.status === 'kept'" :disabled="answering" :aria-label="'Ask again about ' + m.name" @click="askAgain(m)">Ask again</button>
+                        </div>
+                    </div>
+                    <div class="p-3 bg-gray-50 rounded-lg" x-show="ending.id === m.id">
+                        <label class="field-label" :for="'end-' + m.id">Last date it applied</label>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="date" class="field" style="width:auto" :id="'end-' + m.id" x-model="ending.date">
+                            <button type="button" class="btn btn-primary btn-sm" :disabled="answering || !ending.date" @click="saveEnd(m)">Set end date</button>
+                            <button type="button" class="btn btn-ghost btn-sm" @click="ending = { id: null, date: '' }">Cancel</button>
+                        </div>
+                        <p class="field-hint" x-text="m.suggested_end ? 'Suggested from when it was last seen. The Forecast leaves it out after this date.' : 'It never appeared in your statements, so there is no date to suggest. The Forecast leaves it out after this date.'"></p>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </section>
+
     <!-- ── Rules ───────────────────────────────────────────────────────────── -->
     <section>
         {% call ui.section("Recurring rules", "manage", "Income, expenses and equity schedules that repeat. Each one adds events to the Forecast.") %}
@@ -376,6 +425,7 @@ function planPage() {
         showRuleModal: false, ruleEditId: null, ruleForm: { cfg: {}, espp_periods: [] }, rsuSchedulePreview: [],
         draftText: '', draftBusy: false, draftError: '', fromDraft: false,
         rulesList: null, changesList: null,
+        missing: [], kept: [], showKept: false, answering: false, ending: { id: null, date: '' },
 
         get shownRules() { return this.rulesList ? this.rulesList.apply(this.rules) : []; },
         // One-off entries can run to tens of thousands (years of imports), so the server filters and pages them.
@@ -424,10 +474,11 @@ function planPage() {
                 extra: () => ({ today: self.today }),
             });
             this.rulesList.read(); this.changesList.read();
-            await Promise.all([this.loadRules(), this.loadChanges(), this.loadLookups()]);
+            await Promise.all([this.loadRules(), this.loadMissing(), this.loadChanges(), this.loadLookups()]);
             const p = new URLSearchParams(location.search);
             if (p.get('new') === 'rule') this.openAddRule();
             if (p.get('new') === 'entry') this.openAddChange();
+            if (p.get('missing') === '1') this.$nextTick(() => { const el = document.getElementById('missing'); if (el) el.scrollIntoView({ block: 'start' }); });
             if (p.get('edit')) { const r = this.rules.find(x => x.id === p.get('edit')); if (r) this.openEditRule(r); }
         },
         async loadLookups() {
@@ -441,6 +492,45 @@ function planPage() {
             this.rulesLoading = true;
             try { this.rules = await API.get('/rules'); } catch (e) { showAlert('Could not load rules: ' + e.message, 'error'); }
             finally { this.rulesLoading = false; }
+        },
+        // ── Recurring items the statements don't show ─────────────────────
+        async loadMissing() {
+            try { const r = await API.get('/rules/missing'); this.missing = r.items; this.kept = r.kept; }
+            catch (e) { showAlert('Could not check your recurring items: ' + e.message, 'error'); }
+        },
+        lastSeenText(m) {
+            if (!m.last_seen) return 'Never seen in the statements you imported for this account.';
+            return 'Last seen ' + m.last_seen.date + ': ' + m.last_seen.description + ', ' + fmtSigned(m.last_seen.amount) + '.';
+        },
+        startEnding(m) {
+            if (this.ending.id === m.id) { this.ending = { id: null, date: '' }; return; }
+            this.ending = { id: m.id, date: m.suggested_end || '' };
+            // x-show reveals the field a frame later.
+            this.$nextTick(() => setTimeout(() => { const el = document.getElementById('end-' + m.id); if (el) el.focus(); }, 50));
+        },
+        editMissing(m) { const r = this.rules.find(x => x.id === m.id); if (r) this.openEditRule(r); },
+        async _answer(send, message, undo) {
+            this.answering = true;
+            try {
+                await send();
+                this.ending = { id: null, date: '' };
+                showAlert(message, 'success', undo ? { action: { label: 'Undo', run: undo }, duration: 9000 } : {});
+            } catch (e) { showAlert('Could not save: ' + e.message, 'error'); }
+            finally { this.answering = false; }
+            await Promise.all([this.loadRules(), this.loadMissing()]);
+            Alpine.store('app').refreshAttention();
+        },
+        stillApplies(m) {
+            return this._answer(() => API.post('/rules/' + m.id + '/missing', { answer: 'applies' }),
+                'Kept ' + m.name + '. You won\'t be asked again unless it shows up and then goes missing.', () => this.askAgain(m));
+        },
+        askAgain(m) { return this._answer(() => API.delete('/rules/' + m.id + '/missing'), 'You\'ll be asked about ' + m.name + ' again.'); },
+        saveEnd(m) {
+            const rule = this.rules.find(x => x.id === m.id) || {}, date = this.ending.date;
+            const before = { end_date: rule.end_date || null, missing_ok: m.status === 'kept' ? m.missed[m.missed.length - 1] : null };
+            return this._answer(() => API.post('/rules/' + m.id + '/missing', { answer: 'ended', end_date: date }),
+                m.name + ' now ends on ' + date + '.',
+                () => this._answer(() => API.patch('/rules/' + m.id, before), 'End date taken back.'));
         },
         async loadChanges() {
             await this.changesList.load();
@@ -561,12 +651,12 @@ function planPage() {
             try {
                 if (this.ruleEditId) await API.patch('/rules/' + this.ruleEditId, payload); else await API.post('/rules', payload);
                 showAlert('Saved', 'success'); this.showRuleModal = false;
-                await this.loadRules(); Alpine.store('app').refreshAttention();
+                await Promise.all([this.loadRules(), this.loadMissing()]); Alpine.store('app').refreshAttention();
             } catch (e) { showAlert('Could not save: ' + e.message, 'error'); }
         },
         async deleteRule(r) {
             if (!confirm('Delete the rule "' + r.name + '"? Its future events leave the Forecast. This cannot be undone.')) return;
-            try { await API.delete('/rules/' + r.id); showAlert('Deleted', 'success'); await this.loadRules(); }
+            try { await API.delete('/rules/' + r.id); showAlert('Deleted', 'success'); await Promise.all([this.loadRules(), this.loadMissing()]); Alpine.store('app').refreshAttention(); }
             catch (e) { showAlert('Could not delete: ' + e.message, 'error'); }
         },
     };

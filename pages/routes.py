@@ -45,7 +45,7 @@ _page("/independence", "independence.html", "independence", "Independence", "mix
 # Your inputs
 _page("/plan", "plan.html", "plan", "Plan", "manage",
       "What you expect to earn and spend. You enter and edit everything here; the Forecast is built from it.",
-      first=["/rules", "/accounts", "/categories", "/taxes/treatments",
+      first=["/rules", "/rules/missing", "/accounts", "/categories", "/taxes/treatments",
              "/changes?limit=50&offset=0&sort=date&dir=desc&today={today}"])
 _page("/balances", "balances.html", "balances", "Balances", "manage",
       "What you have and owe right now. Record current values here; a quick monthly check keeps the rest accurate.",

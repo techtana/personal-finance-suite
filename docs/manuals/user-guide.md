@@ -105,6 +105,14 @@ Everything you expect to happen.
 - **Recurring rules**: income, expenses, RSU grants and ESPP plans. Click **+ Add rule**.
 - **One-off entries**: a single event on a date. Click **+ Add entry**. Amounts in are positive, amounts out negative ("1500 or -250").
 
+**Is it still going?** When the statements you imported should show a recurring item and don't, a card at the top of Plan asks whether it still applies. It says when the item was last seen and which dates were missed. Insights and Overview mention it too. Nothing changes until you answer:
+
+- **Still applies** keeps the item as it is. You aren't asked again unless it turns up in a statement and later goes missing again. **Show answered** lists these; **Ask again** takes the answer back.
+- **It ended…** sets an end date. The date it was last seen is filled in; change it if you know better.
+- **Edit** opens the item, for example when the amount or the account has changed.
+
+You are asked after 3 missed dates in a row for a weekly item, 2 for one every two weeks or every month, and 1 for a quarterly or yearly one. An item counts as present when its name, its amount or its category matches, even if the payment is some days early or late or the amount varies. Only dates that your statements cover count, so a missing statement never raises the question. Items without an account, equity rules, and paycheck deductions such as a 401(k) that never appear in the account are not checked. If you pay something in cash, leave its account on **Any**.
+
 For an **RSU grant**, enter the ticker, total shares, grant date, withholding and vesting (cliff months, cliff %, then every month or quarter, % per vest). Click **Preview schedule** to check the dates before you save. A grant read from a grant notice keeps the notice's dates.
 
 For an **ESPP plan**, enter the offering dates, the contribution, the discount, and whether it has a lookback. Add each purchase period with **+ Add period** and its estimated value.
@@ -150,7 +158,7 @@ An **RSU grant notice** becomes one RSU grant in Plan. Type the **Ticker (not in
 
 ### Insights
 
-What stands out: stale balances, net worth off plan, spending against plan, months that run negative, large events in the next 30 days, loan payoffs, missing share prices, imports waiting for review, and tax findings. Each item says what it is based on and has a button to act on it.
+What stands out: stale balances, recurring items your statements stopped showing, net worth off plan, spending against plan, months that run negative, large events in the next 30 days, loan payoffs, missing share prices, imports waiting for review, and tax findings. Each item says what it is based on and has a button to act on it.
 
 **Plan vs. actual** shows what your Plan expected each month, by category, next to what your imports show.
 
