@@ -230,3 +230,13 @@ def test_a_price_that_rounds_to_nothing_is_corrected_too(broker, old, new):
     db.session.add(PricePoint(ticker="ABC", date="2024-01-03", price=old, source="fetched", created_at="2024-01-03"))
     db.session.commit()
     assert prices.update_prices("2024-01-03", fetch=lambda *a: [("2024-01-03", new)])["updated"] == 1
+
+
+@pytest.mark.parametrize("saved, service, kept", [
+    (21, 624, True), (23, 237, True), (7210, 3650, True), (9000, 6200, True),   # 1:30, 1:10, 2:1, 3:2 with that day's moves
+    (545, 669, False), (27610, 24205, False)])                                    # just a volatile day
+def test_a_split_after_the_price_was_saved_is_not_a_correction(broker, saved, service, kept):
+    db.session.add(PricePoint(ticker="ABC", date="2024-01-03", price=saved, source="fetched", created_at="2024-01-03"))
+    db.session.commit()
+    prices.update_prices("2024-01-03", fetch=lambda *a: [("2024-01-03", service)])
+    assert PricePoint.query.filter_by(ticker="ABC").one().price == (saved if kept else service)

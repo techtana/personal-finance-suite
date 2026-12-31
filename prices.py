@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import delete, insert, update
 
-from engine.benchmark import FUNDS, is_split
+from engine.benchmark import FUNDS
 from engine.security import LIQUID_ASSET_KINDS
 from models import Asset, ChangeEvent, IndexPrice, PricePoint, db, get_iso_date
 
@@ -41,6 +41,7 @@ YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?{query}"
 USER_AGENT = "personal-finance-suite/1.0"
 TIMEOUT = 20
 CHECK_INTERVAL_SECONDS = 6 * 3600   # look every 6 hours; fetch at most once per day
+SPLIT_JUMP = 1.35                   # a "correction" this big is a split (3:2 is 1.5), not a late close
 HISTORY_PAD_DAYS = 7                # a little before the first trade, for weekends and holidays
 
 _status: dict = {"last_run": None, "last_ok_day": None, "errors": {}, "updated": 0}
@@ -170,9 +171,12 @@ def update_prices(today: str | None = None, fetch=None) -> dict:
                 if d in unsure:
                     point = unsure[d]
                     confirmed.append(point.id)
-                    # A jump by a split's factor is the service restating old prices, not a late close:
-                    # shares are counted as they were that day, so the price stays as it was too.
-                    if cents != point.price and not (cents and point.price and is_split(cents / point.price)):
+                    # After a split the service restates old prices. Shares are counted as they were
+                    # that day, so the price stays as it was too. The price moved between the fetch and
+                    # the close as well, so the jump is never exactly the split's ratio. Below 10 cents
+                    # rounding alone can jump that much, but reverse splits happen there too: keep it.
+                    low, high = sorted((cents, point.price))
+                    if low != high and not (low and high / low >= SPLIT_JUMP):
                         point.price = cents
                         report["updated"] += 1
                 elif d not in existing:
