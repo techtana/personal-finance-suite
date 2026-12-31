@@ -5,6 +5,9 @@ your imported trades hold or held, from the first trade on, and stores them as p
 points (source "fetched"). Holdings are valued with them, today and in the net-worth
 history. Only ticker symbols leave the server: no amounts, accounts or names.
 
+A price fetched on its own day may be from before the market closed, so it is fetched again
+until a later day has confirmed it.
+
 A price typed in by hand on the Balances page (Share prices tab) is never replaced.
 Turn fetching off with PRICE_SOURCE=off; prices can still be typed in.
 
@@ -26,11 +29,11 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, update
 
-from engine.benchmark import FUNDS
+from engine.benchmark import FUNDS, is_split
 from engine.security import LIQUID_ASSET_KINDS
-from models import Asset, ChangeEvent, IndexPrice, PricePoint, db
+from models import Asset, ChangeEvent, IndexPrice, PricePoint, db, get_iso_date
 
 log = logging.getLogger(__name__)
 
@@ -127,13 +130,15 @@ def fetch_fund(symbol: str, start: str, end: str) -> list[tuple[str, float, floa
 
 
 def update_prices(today: str | None = None, fetch=None) -> dict:
-    """Fetch the closes each held symbol is missing, up to today. Never touches a typed-in price.
+    """Fetch the closes each held symbol is missing, up to today, and correct the ones saved before
+    their market closed. Never touches a typed-in price.
 
     Returns {updated, symbols, errors: {symbol: message}, skipped: [symbol]}.
     fetch(symbol, start, end) can stand in for the quote service (tests).
     """
     fetch = fetch or fetch_closes
     today = today or date.today().isoformat()
+    now = get_iso_date()  # UTC, like created_at: US markets have closed when the UTC day ends
     report = {"updated": 0, "symbols": [], "errors": {}, "skipped": []}
     with _lock:
         for sym, first in sorted(symbols_held().items()):
@@ -142,13 +147,15 @@ def update_prices(today: str | None = None, fetch=None) -> dict:
                 continue
             existing = {p.date: p for p in PricePoint.query.filter_by(ticker=sym).all()}
             fetched = [d for d, p in existing.items() if p.source == "fetched"]
+            unsure = {d: existing[d] for d in fetched if existing[d].created_at <= d < now}
             begin = (date.fromisoformat(first) - timedelta(days=HISTORY_PAD_DAYS)).isoformat()
             ranges = [(begin, today)]
             if fetched:
                 # Only what is missing: before the earliest fetched day (an older statement was
-                # imported since) and after the newest.
+                # imported since) and after the newest, or from the first unconfirmed close.
+                newest = (date.fromisoformat(max(fetched)) + timedelta(days=1)).isoformat()
                 ranges = [(begin, (date.fromisoformat(min(fetched)) - timedelta(days=1)).isoformat()),
-                          ((date.fromisoformat(max(fetched)) + timedelta(days=1)).isoformat(), today)]
+                          (min([newest, *unsure]), today)]
             ranges = [(a, b) for a, b in ranges if a <= b]
             if not ranges:
                 continue
@@ -158,10 +165,22 @@ def update_prices(today: str | None = None, fetch=None) -> dict:
                     closes += fetch(sym, a, b)
                 except PriceError as e:
                     report["errors"][sym] = str(e)
+            confirmed = []
             for d, cents in closes:
-                if d not in existing:
+                if d in unsure:
+                    point = unsure[d]
+                    confirmed.append(point.id)
+                    # A jump by a split's factor is the service restating old prices, not a late close:
+                    # shares are counted as they were that day, so the price stays as it was too.
+                    if cents != point.price and not (cents and point.price and is_split(cents / point.price)):
+                        point.price = cents
+                        report["updated"] += 1
+                elif d not in existing:
                     db.session.add(PricePoint(ticker=sym, date=d, price=cents, source="fetched"))
                     report["updated"] += 1
+            if confirmed:  # not through the session: confirming isn't a change for the audit log
+                db.session.execute(update(PricePoint.__table__).where(PricePoint.__table__.c.id.in_(confirmed))
+                                   .values(created_at=now))
             if sym not in report["errors"]:
                 report["symbols"].append(sym)
         db.session.commit()

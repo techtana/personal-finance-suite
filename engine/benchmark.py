@@ -48,7 +48,7 @@ def income_events(changes, today: str) -> list[dict]:
             and c["date"] <= today and c.get("change_type") == "imported" and (c.get("amount") or 0) > 0]
 
 
-def _is_split(factor: float) -> bool:
+def is_split(factor: float) -> bool:
     """2:1, 3:2, 1:10 and the like. Shares moved between brokers rarely land on such a ratio."""
     f = factor if factor >= 1 else 1 / factor
     if f > 100 or f < 1.2:
@@ -64,7 +64,7 @@ def _steps(trades: list, series: dict):
     steps, splits, unseen, unpriced, held = [], [], False, False, 0.0
     for t in trades:
         q, amt, d = t["quantity"], t["amount"], t["date"]
-        if amt == 0 and held > EPS and held + q > EPS and _is_split((held + q) / held):
+        if amt == 0 and held > EPS and held + q > EPS and is_split((held + q) / held):
             f = (held + q) / held
             splits.append((d, f))
             for s in steps:

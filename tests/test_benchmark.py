@@ -194,3 +194,39 @@ def test_days_before_a_listing_are_no_prices_not_an_error(monkeypatch, body, emp
     else:
         with pytest.raises(prices.PriceError):
             prices.fetch_closes("HOOD", "2021-07-23", "2021-07-28")
+
+
+def test_a_price_saved_before_the_close_is_corrected_once(broker):
+    def point(day, price, created, source="fetched"):
+        db.session.add(PricePoint(ticker="ABC", date=day, price=price, source=source, created_at=created))
+
+    point("2023-12-26", 90, "2024-01-09")   # the start of the history, already there
+    point("2024-01-03", 100, "2024-01-03")  # saved that day: may not be the close
+    point("2024-01-04", 100, "2024-01-04", None)  # typed in
+    point("2024-01-05", 100, "2024-01-06")  # saved the day after: is the close
+    point("2024-01-08", 100, "2024-01-08")  # the stock split since: the service halved it
+    point("2024-01-09", 100, "2024-01-09")  # no close yet
+    db.session.commit()
+    asked = []
+
+    def fetch(sym, a, b):
+        asked.append((a, b))
+        return [(d, c) for d, c in (("2024-01-03", 103), ("2024-01-04", 104), ("2024-01-05", 105), ("2024-01-08", 50))
+                if a <= d <= b]
+
+    assert prices.update_prices("2024-01-09", fetch=fetch)["updated"] == 1
+    assert asked == [("2024-01-03", "2024-01-09")]
+    db.session.expire_all()
+    saved = {p.date: p.price for p in PricePoint.query.filter_by(ticker="ABC")}
+    assert saved == {"2023-12-26": 90, "2024-01-03": 103, "2024-01-04": 100, "2024-01-05": 100, "2024-01-08": 100,
+                     "2024-01-09": 100}
+    asked.clear()
+    prices.update_prices("2024-01-09", fetch=fetch)
+    assert asked == [("2024-01-09", "2024-01-09")]  # only the one still without a close
+
+
+@pytest.mark.parametrize("old, new", [(0, 1), (1, 0)])
+def test_a_price_that_rounds_to_nothing_is_corrected_too(broker, old, new):
+    db.session.add(PricePoint(ticker="ABC", date="2024-01-03", price=old, source="fetched", created_at="2024-01-03"))
+    db.session.commit()
+    assert prices.update_prices("2024-01-03", fetch=lambda *a: [("2024-01-03", new)])["updated"] == 1
